@@ -7,6 +7,10 @@ import { evaluateSmartAnswer, levenshteinDistance } from '../utils/fuzzyMatcher'
 import { convertLastLatinWordOnSpace, previewSoundOutToken } from '../utils/phoneticTyping';
 import { searchLanguageConcepts } from '../utils/searchEngine';
 import { ProgressService } from '../services/progressService';
+import {
+  DOWNLOADED_LANGS_STORAGE_KEY,
+  readStoredDownloadedLanguages,
+} from '../services/offlineAudioService';
 
 const ROOT_DIR = path.resolve(__dirname, '../..');
 
@@ -116,6 +120,12 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
         expect(() => convertLastLatinWordOnSpace(`${protoKey} `, 'ar')).not.toThrow();
         expect(() => previewSoundOutToken(protoKey, 'ja')).not.toThrow();
       }
+
+      localStorage.setItem(
+        DOWNLOADED_LANGS_STORAGE_KEY,
+        JSON.stringify(['es', 'constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty', 'fr'])
+      );
+      expect(readStoredDownloadedLanguages()).toEqual(['es', 'fr']);
     });
 
     it('bounds 20,000-character bad inputs without freezing or overflowing', () => {

@@ -105,7 +105,10 @@ export const readStoredDownloadedLanguages = (): SupportedLanguageId[] => {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((id): id is SupportedLanguageId => typeof id === 'string' && id in OFFLINE_AUDIO_PACK_INFO);
+    return parsed.filter(
+      (id): id is SupportedLanguageId =>
+        typeof id === 'string' && Object.prototype.hasOwnProperty.call(OFFLINE_AUDIO_PACK_INFO, id)
+    );
   } catch {
     return [];
   }
