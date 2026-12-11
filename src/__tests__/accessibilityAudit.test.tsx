@@ -114,6 +114,12 @@ describe('WCAG 2.1 / 2.2 Level AA Accessibility Audit Suite', () => {
   });
 
   describe('2. Landmarks, Skip Link, Navigation & Zero Axe Violations Across All Core Views', () => {
+    it('passes axe WCAG 2.1/2.2 AA on the 15-Language Hub landing page at /', async () => {
+      const { container } = await mountAppAt('/');
+      expect(container.querySelector('.language-hub-section')).not.toBeNull();
+      await expectNoAxeViolations(container);
+    });
+
     it('provides skip link, labeled navigation landmarks, button-wrapped brand heading, and passes axe on Alphabet', async () => {
       const { container } = await mountAppAt('/learn/ru/alphabet', { base: 'en', target: 'ru' });
 

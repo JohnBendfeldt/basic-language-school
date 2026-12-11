@@ -1,0 +1,59 @@
+{
+  "baseUrl": "https://basiclanguage.school",
+  "root": {
+    "title": "Basic Language School — Free Online Language Learning (15 Languages)",
+    "description": "Learn 15 world languages free online across 210 pairs: Spanish, French, German, Russian, Portuguese, Indonesian, Turkish, Chinese, Japanese, Korean, Hindi, Arabic, Bengali, Urdu & English."
+  },
+  "languageSlugs": {
+    "en": "english",
+    "es": "spanish",
+    "fr": "french",
+    "de": "german",
+    "pt": "portuguese",
+    "id": "indonesian",
+    "tr": "turkish",
+    "ru": "russian",
+    "zh": "chinese",
+    "ja": "japanese",
+    "ko": "korean",
+    "hi": "hindi",
+    "ar": "arabic",
+    "bn": "bengali",
+    "ur": "urdu"
+  },
+  "slugAliases": {
+    "english": "en",
+    "spanish": "es",
+    "french": "fr",
+    "german": "de",
+    "portuguese": "pt",
+    "indonesian": "id",
+    "turkish": "tr",
+    "russian": "ru",
+    "chinese": "zh",
+    "mandarin": "zh",
+    "japanese": "ja",
+    "korean": "ko",
+    "hindi": "hi",
+    "arabic": "ar",
+    "bengali": "bn",
+    "urdu": "ur"
+  },
+  "standaloneCanonical": {
+    "ru": {
+      "origin": "https://basicrussian.org",
+      "label": "basicrussian.org",
+      "sections": ["alphabet", "phrases", "numbers", "time", "words", "quiz"]
+    },
+    "en": {
+      "origin": "https://basicenglish.school",
+      "label": "basicenglish.school",
+      "sections": ["alphabet", "phrases", "numbers", "words", "quiz"]
+    },
+    "fr": {
+      "origin": "https://basicfrench.org",
+      "label": "basicfrench.org",
+      "sections": ["alphabet", "phrases", "numbers", "time", "words", "quiz"]
+    }
+  }
+}

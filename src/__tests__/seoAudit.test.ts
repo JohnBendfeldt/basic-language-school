@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SUPPORTED_LANGUAGES } from '../data/languages';
-import { buildRouteJsonLd } from '../../scripts/generate-seo-routes.mjs';
+import seoRouting from '../data/languages/seoRouting.json';
+import { buildRouteJsonLd, getRouteCanonicalUrl } from '../../scripts/generate-seo-routes.mjs';
 
 const ROOT_DIR = path.resolve(__dirname, '../..');
 const BASE_URL = 'https://basiclanguage.school';
@@ -18,6 +19,7 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
   it('includes complete primary SEO, robots, Open Graph, and Twitter Card meta tags in index.html', () => {
     const titleMatch = indexHtml.match(/<title>([^<]+)<\/title>/i);
     expect(titleMatch).not.toBeNull();
+    expect(titleMatch![1]).toBe('Basic Language School — Free Online Language Learning (15 Languages)');
     expect(titleMatch![1].length).toBeGreaterThanOrEqual(20);
     expect(titleMatch![1].length).toBeLessThanOrEqual(75);
 
@@ -89,7 +91,7 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
     expect(itemList.itemListElement.length).toBe(15);
   });
 
-  it('enriches static SEO routes with route-specific BreadcrumbList, WebPage/AboutPage, and per-language Course JSON-LD', () => {
+  it('enriches static SEO routes with route-specific BreadcrumbList, WebPage/AboutPage, Course JSON-LD, and standalone canonical alignment', () => {
     const ldMatch = indexHtml.match(/<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/i);
     const baseJsonLd = JSON.parse(ldMatch![1]);
 
@@ -118,6 +120,17 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
     expect(breadcrumb.itemListElement).toHaveLength(3);
     expect(course.name).toBe('Free Online Basic Spanish Course');
     expect(course.creator).toEqual({ '@id': 'https://johnbendfeldt.com/#person' });
+
+    // Cross-domain canonical alignment for standalone sister sites
+    expect(getRouteCanonicalUrl({ path: '/russian', langId: 'ru', section: 'alphabet', isLanguageEntry: true })).toBe('https://basicrussian.org/');
+    expect(getRouteCanonicalUrl({ path: '/learn/ru/alphabet', langId: 'ru', section: 'alphabet' })).toBe('https://basicrussian.org/alphabet');
+    expect(getRouteCanonicalUrl({ path: '/learn/ru/grammar', langId: 'ru', section: 'grammar' })).toBe(`${BASE_URL}/learn/ru/grammar`);
+    expect(getRouteCanonicalUrl({ path: '/english', langId: 'en', section: 'alphabet', isLanguageEntry: true })).toBe('https://basicenglish.school/');
+    expect(getRouteCanonicalUrl({ path: '/learn/en/phrases', langId: 'en', section: 'phrases' })).toBe('https://basicenglish.school/phrases');
+    expect(getRouteCanonicalUrl({ path: '/learn/en/grammar', langId: 'en', section: 'grammar' })).toBe(`${BASE_URL}/learn/en/grammar`);
+    expect(getRouteCanonicalUrl({ path: '/french', langId: 'fr', section: 'alphabet', isLanguageEntry: true })).toBe('https://basicfrench.org/');
+    expect(getRouteCanonicalUrl({ path: '/learn/fr/quiz', langId: 'fr', section: 'quiz' })).toBe('https://basicfrench.org/quiz');
+    expect(getRouteCanonicalUrl({ path: '/spanish', langId: 'es', section: 'alphabet', isLanguageEntry: true })).toBe(`${BASE_URL}/learn/es/alphabet`);
   });
 
   it('never references non-existent public assets in index.html or manifest.json and keeps og-image optimized', () => {
@@ -149,7 +162,7 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
     expect(netlifyToml).toContain('X-Robots-Tag = "noindex, nofollow"');
   });
 
-  it('provides complete, high-quality SEO metadata and canonical sitemap URLs for all 15 languages', () => {
+  it('provides complete, high-quality SEO metadata and canonical-only sitemap URLs for all 15 languages', () => {
     const locs = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
     const lastmods = [...sitemapXml.matchAll(/<lastmod>(\d{4}-\d{2}-\d{2})<\/lastmod>/g)];
     expect(new Set(locs).size).toBe(locs.length);
@@ -159,9 +172,11 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
     expect(locs).toContain(`${BASE_URL}/privacy`);
     expect(locs).toContain(`${BASE_URL}/terms`);
 
+    const standaloneMap = seoRouting.standaloneCanonical as Record<string, { origin: string; sections: string[] }>;
     const requiredSections = ['alphabet', 'grammar', 'phrases', 'words', 'numbers', 'quiz'];
     for (const [langId, meta] of Object.entries(SUPPORTED_LANGUAGES)) {
       const sections = meta.hasTimeGuide ? [...requiredSections, 'time'] : requiredSections;
+      const standalone = standaloneMap[langId];
       for (const section of sections) {
         const seo = meta.seo[section];
         expect(seo, `Missing seo.${section} for ${langId}`).toBeDefined();
@@ -170,7 +185,14 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
         expect(seo.title).not.toMatch(/\binkl\./i);
         expect(seo.description.length, `Description too short for ${langId}/${section}`).toBeGreaterThanOrEqual(100);
         expect(seo.description.length, `Description too long for ${langId}/${section}`).toBeLessThanOrEqual(180);
-        expect(locs).toContain(`${BASE_URL}/learn/${langId}/${section}`);
+
+        const url = `${BASE_URL}/learn/${langId}/${section}`;
+        if (standalone && standalone.sections.includes(section)) {
+          // Cross-domain canonicalized URLs must not be submitted in basiclanguage.school's sitemap
+          expect(locs).not.toContain(url);
+        } else {
+          expect(locs).toContain(url);
+        }
       }
     }
   });

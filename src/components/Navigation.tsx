@@ -5,12 +5,14 @@ interface NavigationProps {
   activeSection: string;
   setActiveSection: (section: string) => void;
   isOpen: boolean;
+  onGoHome?: () => void;
 }
 
 const Navigation: React.FC<NavigationProps> = ({ 
   activeSection, 
   setActiveSection,
-  isOpen
+  isOpen,
+  onGoHome
 }) => {
   const { ui } = useLanguage();
 
@@ -28,6 +30,21 @@ const Navigation: React.FC<NavigationProps> = ({
       aria-label={ui?.mainNavigation || 'Main navigation'}
     >
       <ul>
+        {onGoHome && (
+          <li className="nav-hub-item">
+            <a
+              href="/"
+              className="nav-tab-btn nav-hub-link"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                onGoHome();
+              }}
+            >
+              All 15 Languages
+            </a>
+          </li>
+        )}
         {navItems.map((item) => {
           const isActive =
             activeSection === item.id || (item.id === 'numbers' && activeSection === 'time');

@@ -6,11 +6,20 @@ describe('App', () => {
     window.history.pushState({}, '', '/');
   });
 
-  test('renders Basic Russian heading', async () => {
+  test('renders Basic Language School 15-Language Hub at root and navigates into a language course', async () => {
     render(<App />);
-    const headingElement = screen.getByRole('heading', { name: /basic russian/i, level: 1 });
+    const headingElement = screen.getByRole('heading', { name: /basic language school/i, level: 1 });
     expect(headingElement).toBeInTheDocument();
-    await waitFor(() => expect(document.querySelector('.loading-section')).toBeNull());
+    expect(document.title).toBe('Basic Language School — Free Online Language Learning (15 Languages)');
+    expect(screen.getByTestId('language-hub')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-lang-card]').length).toBe(15);
+
+    fireEvent.click(screen.getByRole('link', { name: /start russian/i }));
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/learn/ru/alphabet');
+      expect(screen.getByRole('heading', { name: /basic russian/i, level: 1 })).toBeInTheDocument();
+      expect(document.querySelector('.loading-section')).toBeNull();
+    });
   });
 
   test('navigates to Privacy Policy when clicking footer link', async () => {
