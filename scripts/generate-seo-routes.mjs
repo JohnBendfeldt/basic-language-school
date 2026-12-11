@@ -5,7 +5,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
-const BASE_URL = 'https://basiclanguage.school';
+const SEO_ROUTING = JSON.parse(
+  fs.readFileSync(path.join(ROOT_DIR, 'src/data/languages/seoRouting.json'), 'utf-8')
+);
+const BASE_URL = SEO_ROUTING.baseUrl;
 const PERSON_ID = 'https://johnbendfeldt.com/#person';
 const ORG_ID = `${BASE_URL}/#organization`;
 const WEBSITE_ID = `${BASE_URL}/#website`;
@@ -31,13 +34,39 @@ const escapeHtml = (value) =>
     .replace(/>/g, '&gt;');
 
 /**
+ * Resolves the canonical URL for any static route, aligning equivalent Russian,
+ * English, and French pages to their standalone primary SEO domains while
+ * preserving self-canonicals for unique hub-only pages (such as grammar) and
+ * the 12 hub-only languages.
+ */
+export function getRouteCanonicalUrl(route) {
+  if (route.canonicalUrl) return route.canonicalUrl;
+  if (route.langId) {
+    const standalone = SEO_ROUTING.standaloneCanonical[route.langId];
+    if (standalone) {
+      if (route.isLanguageEntry) {
+        return `${standalone.origin}/`;
+      }
+      if (route.section && standalone.sections.includes(route.section)) {
+        return `${standalone.origin}/${route.section}`;
+      }
+    }
+    if (route.isLanguageEntry) {
+      return `${BASE_URL}/learn/${route.langId}/alphabet`;
+    }
+  }
+  return `${BASE_URL}${route.path}`;
+}
+
+/**
  * Enriches the root JSON-LD @graph with route-specific WebPage/AboutPage,
  * BreadcrumbList, and per-language Course entities so deep static routes
  * carry full structured data for crawlers.
  */
 export function buildRouteJsonLd(baseJsonLd, route) {
-  const canonicalUrl = `${BASE_URL}${route.path}`;
-  const breadcrumbId = `${canonicalUrl}#breadcrumb`;
+  const canonicalUrl = getRouteCanonicalUrl(route);
+  const pageUrl = `${BASE_URL}${route.path}`;
+  const breadcrumbId = `${pageUrl}#breadcrumb`;
   const graph = Array.isArray(baseJsonLd['@graph']) ? [...baseJsonLd['@graph']] : [];
 
   if (route.path === '/about') {
@@ -74,15 +103,18 @@ export function buildRouteJsonLd(baseJsonLd, route) {
       }
     );
   } else if (route.langId && route.langName && route.section) {
+    const standalone = SEO_ROUTING.standaloneCanonical[route.langId];
     const courseId = `${BASE_URL}/learn/${route.langId}#course`;
-    const courseUrl = `${BASE_URL}/learn/${route.langId}/alphabet`;
+    const courseUrl = standalone
+      ? `${standalone.origin}/`
+      : `${BASE_URL}/learn/${route.langId}/alphabet`;
     const inLanguage = route.langId === 'en' ? 'en' : ['en', route.langId];
     const sectionLabel = SECTION_LABELS[route.section] || route.section;
 
     graph.push(
       {
         '@type': 'WebPage',
-        '@id': `${canonicalUrl}#webpage`,
+        '@id': `${pageUrl}#webpage`,
         url: canonicalUrl,
         name: route.title,
         description: route.description,
@@ -172,7 +204,7 @@ export function generateSeoRoutes() {
       summary:
         'Created by John Bendfeldt, Basic Language School provides free online courses across 15 world languages and 210 bidirectional pairs with studio neural audio, grammar flashcards, phonetic keyboards, and spaced-repetition quizzes.',
       navLinks: [
-        { href: '/', label: 'Basic Language School Home' },
+        { href: '/', label: 'Basic Language School Home (15 Languages)' },
         { href: '/learn/es/alphabet', label: 'Learn Spanish' },
         { href: '/learn/fr/alphabet', label: 'Learn French' },
         { href: '/learn/de/alphabet', label: 'Learn German' },
@@ -186,6 +218,20 @@ export function generateSeoRoutes() {
 
   for (const [langId, langInfo] of Object.entries(seoMetadata)) {
     const sections = langInfo.hasTimeGuide ? SECTIONS_WITH_TIME : SECTIONS_NO_TIME;
+    const standalone = SEO_ROUTING.standaloneCanonical[langId];
+    const langSlug = SEO_ROUTING.languageSlugs[langId] || langId;
+    const baseNavLinks = [
+      { href: '/', label: 'Basic Language School Home (15 Languages)' },
+      ...sections.map((s) => ({
+        href: `/learn/${langId}/${s}`,
+        label: `${langInfo.name} ${s.charAt(0).toUpperCase() + s.slice(1)}`,
+      })),
+      ...(standalone
+        ? [{ href: `${standalone.origin}/`, label: `Basic ${langInfo.name} Standalone App (${standalone.label})` }]
+        : []),
+      { href: '/about', label: 'About Basic Language School' },
+    ];
+
     for (const section of sections) {
       const meta = langInfo.seo[section];
       if (!meta) continue;
@@ -198,20 +244,32 @@ export function generateSeoRoutes() {
         description: meta.description,
         heading: meta.title.replace(/\s*\|\s*Basic Language School$/i, ''),
         summary: meta.description,
-        navLinks: [
-          { href: '/', label: 'Basic Language School Home (15 Languages)' },
-          ...sections.map((s) => ({
-            href: `/learn/${langId}/${s}`,
-            label: `${langInfo.name} ${s.charAt(0).toUpperCase() + s.slice(1)}`,
-          })),
-          { href: '/about', label: 'About Basic Language School' },
-        ],
+        navLinks: baseNavLinks,
       });
+    }
+
+    // Generate static SEO HTML for clean language entry routes (e.g. /ru, /russian, /en, /english)
+    const entryMeta = langInfo.seo.alphabet;
+    if (entryMeta) {
+      for (const entryPath of [`/${langId}`, `/${langSlug}`]) {
+        routes.push({
+          path: entryPath,
+          langId,
+          langName: langInfo.name,
+          section: 'alphabet',
+          isLanguageEntry: true,
+          title: `Learn ${langInfo.name} Online Free | Basic Language School`,
+          description: entryMeta.description,
+          heading: `Learn Basic ${langInfo.name} Online`,
+          summary: entryMeta.description,
+          navLinks: baseNavLinks,
+        });
+      }
     }
   }
 
   for (const route of routes) {
-    const canonicalUrl = `${BASE_URL}${route.path}`;
+    const canonicalUrl = getRouteCanonicalUrl(route);
     const escapedTitle = escapeHtml(route.title);
     const escapedDesc = escapeHtml(route.description);
 
@@ -292,4 +350,3 @@ ${navItemsHtml}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   generateSeoRoutes();
 }
-

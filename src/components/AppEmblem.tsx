@@ -2,7 +2,7 @@ import React from 'react';
 import { SupportedLanguageId } from '../data/languages/types';
 
 interface AppEmblemProps {
-  language: SupportedLanguageId;
+  language: SupportedLanguageId | 'hub';
   decorative?: boolean;
 }
 
@@ -82,6 +82,35 @@ export const AppEmblem: React.FC<AppEmblemProps> = ({ language, decorative = fal
   );
 
   switch (language) {
+    case 'hub':
+      return (
+        <svg
+          className="app-emblem hub-emblem"
+          viewBox="0 0 48 48"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          {...emblemA11y('Basic Language School emblem')}
+        >
+          <defs>
+            <linearGradient id="hubEmblemBg" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#4f46e5" />
+              <stop offset="50%" stopColor="#1e3a8a" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+            <linearGradient id="hubGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#fde047" />
+              <stop offset="60%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#d97706" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="44" height="44" rx="12" fill="url(#hubEmblemBg)" stroke="rgba(255,255,255,0.28)" strokeWidth="1.5" />
+          <circle cx="11.5" cy="10.5" r="4.5" stroke="#93c5fd" strokeWidth="1.1" fill="rgba(147,197,253,0.16)" />
+          <ellipse cx="11.5" cy="10.5" rx="2.1" ry="4.5" stroke="#93c5fd" strokeWidth="0.9" fill="none" />
+          <line x1="7" y1="10.5" x2="16" y2="10.5" stroke="#93c5fd" strokeWidth="0.9" />
+          {capGeometry('hubGoldGrad')}
+        </svg>
+      );
+
     case 'ru':
       return (
         <svg

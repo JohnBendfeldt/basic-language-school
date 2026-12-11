@@ -28,7 +28,7 @@ beforeEach(() => {
 
 describe('App routing - URL to section', () => {
   const routes: Array<[string, string]> = [
-    ['/', '.alphabet-section'],
+    ['/', '.language-hub-section'],
     ['/alphabet', '.alphabet-section'],
     ['/quiz', '.quiz-section'],
     ['/phrases', '.phrases-header-section'],
@@ -42,11 +42,16 @@ describe('App routing - URL to section', () => {
     ['/learn/ru/phrases', '.phrases-header-section'],
     ['/learn/ru', '.alphabet-section'],
     ['/learn/ru/not-a-section', '.alphabet-section'],
-    ['/learn/not-a-language', '.alphabet-section'],
+    ['/learn/not-a-language', '.language-hub-section'],
     ['/ru/quiz', '.quiz-section'],
     ['/ru', '.alphabet-section'],
+    ['/russian', '.alphabet-section'],
+    ['/russian/quiz', '.quiz-section'],
+    ['/english', '.alphabet-section'],
+    ['/french', '.alphabet-section'],
+    ['/spanish/phrases', '.phrases-header-section'],
     ['/ru/bogus', '.alphabet-section'],
-    ['/totally/unknown/path', '.alphabet-section'],
+    ['/totally/unknown/path', '.language-hub-section'],
   ];
 
   it.each(routes)('%s renders %s', async (path, selector) => {
@@ -131,20 +136,39 @@ describe('App routing - browser back/forward', () => {
 });
 
 describe('App - SEO metadata follows the section', () => {
-  it('sets a canonical link for the current language and section', async () => {
+  it('aligns canonical links for root hub, standalone sister sites (ru/en/fr), hub-only grammar, and hub-only languages', async () => {
     const link = document.createElement('link');
     link.setAttribute('rel', 'canonical');
     link.setAttribute('href', 'https://basiclanguage.school/');
     document.head.appendChild(link);
 
-    await mountAt('/learn/ru/quiz', { base: 'en', target: 'ru' });
-    await waitFor(() =>
-      expect(link.getAttribute('href')).toBe('https://basiclanguage.school/learn/ru/quiz')
-    );
+    const cases: Array<[string, string, string | undefined, string | undefined]> = [
+      ['/', 'https://basiclanguage.school/', 'en', 'ru'],
+      ['/russian', 'https://basicrussian.org/', 'en', 'ru'],
+      ['/learn/ru/quiz', 'https://basicrussian.org/quiz', 'en', 'ru'],
+      ['/learn/ru/grammar', 'https://basiclanguage.school/learn/ru/grammar', 'en', 'ru'],
+      ['/english', 'https://basicenglish.school/', 'es', 'en'],
+      ['/learn/en/alphabet', 'https://basicenglish.school/alphabet', 'es', 'en'],
+      ['/learn/en/grammar', 'https://basiclanguage.school/learn/en/grammar', 'es', 'en'],
+      ['/french', 'https://basicfrench.org/', 'en', 'fr'],
+      ['/learn/fr/phrases', 'https://basicfrench.org/phrases', 'en', 'fr'],
+      ['/learn/es/quiz', 'https://basiclanguage.school/learn/es/quiz', 'en', 'es'],
+    ];
+
+    for (const [path, expectedCanonical, base, target] of cases) {
+      const { unmount } = await mountAt(path, { base, target });
+      await waitFor(() => expect(link.getAttribute('href')).toBe(expectedCanonical));
+      unmount();
+    }
+
     link.remove();
   });
 
-  it('updates the document title per section', async () => {
+  it('keeps the 15-Language Hub title at root and updates document title per section', async () => {
+    const { unmount } = await mountAt('/');
+    expect(document.title).toBe('Basic Language School — Free Online Language Learning (15 Languages)');
+    unmount();
+
     await mountAt('/alphabet');
     const alphabetTitle = document.title;
     fireEvent.click(screen.getByRole('link', { name: /terms of service/i }));

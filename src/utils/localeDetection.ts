@@ -1,5 +1,6 @@
 import { SupportedLanguageId } from '../data/languages/types';
 import { isSupportedLanguageId } from '../data/languages';
+import { resolveLanguageSegment } from './seoRouting';
 
 export interface LanguagePair {
   targetLanguage: SupportedLanguageId; // Language the user is learning
@@ -41,7 +42,7 @@ export const detectDeviceLanguage = (): SupportedLanguageId => {
 /**
  * Determine the initial language pair based on:
  * 1. Saved localStorage preferences
- * 2. URL path (e.g. /learn/es, /learn/fr, /ru)
+ * 2. URL path (e.g. /learn/es, /learn/fr, /ru, /russian, /english)
  * 3. Detected device/browser language
  *
  * Rule: Native language and Target language cannot be the same.
@@ -60,8 +61,9 @@ export const detectInitialLanguagePair = (): LanguagePair => {
   if (typeof window !== 'undefined') {
     const pathParts = window.location.pathname.toLowerCase().split('/').filter(Boolean);
     for (const part of pathParts) {
-      if (isSupportedLanguageId(part)) {
-        targetLanguage = part;
+      const resolved = resolveLanguageSegment(part);
+      if (resolved) {
+        targetLanguage = resolved;
         hasUrlTarget = true;
         break;
       }
