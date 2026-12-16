@@ -420,8 +420,32 @@ KO_JA_VOCAB = {
     "never": { "ko": "절대로", "ko_pron": "jeol-dae-ro", "ja": "決してない", "ja_pron": "kes-shi-te" }
 }
 
-with open("/tmp/ko_ja_vocab.json", "w", encoding="utf-8") as f:
-    json.dump(KO_JA_VOCAB, f, indent=2, ensure_ascii=False)
+def main():
+    import argparse
+    import tempfile
 
-print(f"Generated {len(KO_JA_VOCAB)} Korean and Japanese seed translations.")
+    parser = argparse.ArgumentParser(description="Write Korean & Japanese seed vocabulary JSON")
+    parser.add_argument("--output", help="Optional explicit output path")
+    args = parser.parse_args()
+
+    if args.output:
+        with open(args.output, "w", encoding="utf-8") as f:
+            json.dump(KO_JA_VOCAB, f, indent=2, ensure_ascii=False)
+        out_path = args.output
+    else:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            prefix="ko_ja_vocab_",
+            suffix=".json",
+            delete=False,
+        ) as f:
+            json.dump(KO_JA_VOCAB, f, indent=2, ensure_ascii=False)
+            out_path = f.name
+
+    print(f"Generated {len(KO_JA_VOCAB)} Korean and Japanese seed translations -> {out_path}")
+
+
+if __name__ == "__main__":
+    main()
 

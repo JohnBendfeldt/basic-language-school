@@ -11,6 +11,17 @@ const isSafeWordId = (id: unknown): id is string =>
 const sanitizeLanguageId = (lang?: string | null): string =>
   typeof lang === 'string' && /^[a-z]{2,5}$/.test(lang) && !UNSAFE_KEYS.has(lang) ? lang : 'ru';
 
+const sanitizeCategory = (category: unknown): string => {
+  const cleaned = typeof category === 'string' ? category.trim().slice(0, 50) : '';
+  return cleaned.length > 0 ? cleaned : 'general';
+};
+
+const sanitizeIsoDate = (val: unknown, fallbackIso: string): string => {
+  if (typeof val !== 'string' || !val.trim()) return fallbackIso;
+  const parsed = Date.parse(val);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : fallbackIso;
+};
+
 const clampInt = (val: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, Math.trunc(Number.isFinite(val) ? val : min)));
 
@@ -27,32 +38,48 @@ const getWordsStorageKey = (lang: string = 'ru'): string => {
 
 const ACTIVE_LANG_STORAGE_KEY = 'basic_language_active_lang';
 
+const ALL_KNOWN_LANGUAGE_IDS = [
+  'ru', 'en', 'es', 'fr', 'pt', 'de', 'id', 'tr', 'ko', 'ja', 'zh', 'hi', 'ar', 'bn', 'ur',
+] as const;
+
 // ==========================================
 // LOCAL STORAGE HELPERS
 // ==========================================
 
 const getLocalSessions = (lang: string = 'ru'): QuizSession[] => {
   try {
-    const raw = localStorage.getItem(getSessionsStorageKey(lang));
+    const safeLang = sanitizeLanguageId(lang);
+    const raw = localStorage.getItem(getSessionsStorageKey(safeLang));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     const safeSessions: QuizSession[] = [];
+    const fallbackNow = new Date().toISOString();
     for (const rawItem of parsed) {
       if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
-      const item: any = { ...rawItem };
-      if (typeof item.category === 'string') item.category = item.category.slice(0, 100);
-      if (typeof item.totalQuestions === 'number') {
-        item.totalQuestions = clampInt(item.totalQuestions, 0, 500);
-      }
-      if (typeof item.score === 'number') {
-        const maxScore = typeof item.totalQuestions === 'number' ? item.totalQuestions : 500;
-        item.score = clampInt(item.score, 0, maxScore);
-      }
-      if (typeof item.percentage === 'number') {
-        item.percentage = clampInt(item.percentage, 0, 100);
-      }
-      safeSessions.push(item as QuizSession);
+      const obj = rawItem as Record<string, unknown>;
+      const totalQuestions =
+        typeof obj.totalQuestions === 'number' ? clampInt(obj.totalQuestions, 0, 500) : 0;
+      const score =
+        typeof obj.score === 'number' ? clampInt(obj.score, 0, totalQuestions) : 0;
+      const computedPct = totalQuestions > 0 ? Math.round((score / totalQuestions) * 100) : 0;
+      const percentage =
+        typeof obj.percentage === 'number' ? clampInt(obj.percentage, 0, 100) : computedPct;
+      const completedAt =
+        typeof obj.completedAt === 'string' && obj.completedAt.trim().length > 0
+          ? obj.completedAt.slice(0, 64)
+          : fallbackNow;
+
+      safeSessions.push({
+        id: typeof obj.id === 'string' && obj.id.length > 0 ? obj.id.slice(0, 100) : `local_${safeSessions.length}`,
+        userId: typeof obj.userId === 'string' ? obj.userId.slice(0, 100) : getGuestUserId(),
+        languageId: typeof obj.languageId === 'string' ? sanitizeLanguageId(obj.languageId) : safeLang,
+        category: sanitizeCategory(obj.category),
+        score,
+        totalQuestions,
+        percentage,
+        completedAt,
+      });
     }
     return safeSessions;
   } catch (err) {
@@ -71,25 +98,36 @@ const saveLocalSessions = (sessions: QuizSession[], lang: string = 'ru') => {
 
 const getLocalWordProgress = (lang: string = 'ru'): Record<string, WordProgress> => {
   try {
-    const raw = localStorage.getItem(getWordsStorageKey(lang));
+    const safeLang = sanitizeLanguageId(lang);
+    const raw = localStorage.getItem(getWordsStorageKey(safeLang));
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return {};
     }
-    const safeRecord: Record<string, WordProgress> = {};
+    const safeRecord: Record<string, WordProgress> = Object.create(null);
+    const fallbackNow = new Date().toISOString();
     for (const [key, val] of Object.entries(parsed)) {
       if (!isSafeWordId(key) || !val || typeof val !== 'object' || Array.isArray(val)) continue;
-      const item: any = { ...val };
-      if (typeof item.category === 'string') item.category = item.category.slice(0, 100);
-      if (typeof item.prompt === 'string') item.prompt = item.prompt.slice(0, 500);
-      if (typeof item.answer === 'string') item.answer = item.answer.slice(0, 500);
-      if (typeof item.targetWord === 'string') item.targetWord = item.targetWord.slice(0, 500);
-      if (typeof item.meaningWord === 'string') item.meaningWord = item.meaningWord.slice(0, 500);
-      if (typeof item.timesCorrect === 'number') item.timesCorrect = clampInt(item.timesCorrect, 0, 100000);
-      if (typeof item.timesIncorrect === 'number') item.timesIncorrect = clampInt(item.timesIncorrect, 0, 100000);
-      if (typeof item.masteryLevel === 'number') item.masteryLevel = clampInt(item.masteryLevel, 0, MASTERY_THRESHOLD);
-      safeRecord[key] = item as WordProgress;
+      const obj = val as Record<string, unknown>;
+      const wordId = isSafeWordId(obj.wordId) ? obj.wordId : key;
+      safeRecord[key] = {
+        id: typeof obj.id === 'string' ? obj.id.slice(0, 100) : undefined,
+        userId: typeof obj.userId === 'string' ? obj.userId.slice(0, 100) : getGuestUserId(),
+        languageId: typeof obj.languageId === 'string' ? sanitizeLanguageId(obj.languageId) : safeLang,
+        category: sanitizeCategory(obj.category),
+        wordId,
+        prompt: typeof obj.prompt === 'string' ? obj.prompt.slice(0, 500) : '',
+        answer: typeof obj.answer === 'string' ? obj.answer.slice(0, 500) : '',
+        targetWord: typeof obj.targetWord === 'string' ? obj.targetWord.slice(0, 500) : undefined,
+        meaningWord: typeof obj.meaningWord === 'string' ? obj.meaningWord.slice(0, 500) : undefined,
+        timesCorrect: typeof obj.timesCorrect === 'number' ? clampInt(obj.timesCorrect, 0, 100000) : 0,
+        timesIncorrect: typeof obj.timesIncorrect === 'number' ? clampInt(obj.timesIncorrect, 0, 100000) : 0,
+        lastTestedAt: typeof obj.lastTestedAt === 'string' && obj.lastTestedAt.trim().length > 0
+          ? obj.lastTestedAt.slice(0, 64)
+          : fallbackNow,
+        masteryLevel: typeof obj.masteryLevel === 'number' ? clampInt(obj.masteryLevel, 0, MASTERY_THRESHOLD) : 0,
+      };
     }
     return safeRecord;
   } catch (err) {
@@ -234,7 +272,7 @@ export class ProgressService {
     const { category, wordId, prompt, answer, isCorrect, isOverride, languageId = 'ru', targetWord, meaningWord } = params;
     const now = new Date().toISOString();
     const safeLang = sanitizeLanguageId(languageId);
-    const safeCategory = (category || '').slice(0, 100);
+    const safeCategory = sanitizeCategory(category);
     const safePrompt = (prompt || '').slice(0, 500);
     const safeAnswer = (answer || '').slice(0, 500);
     const safeTargetWord = typeof targetWord === 'string' ? targetWord.slice(0, 500) : undefined;
@@ -280,12 +318,14 @@ export class ProgressService {
             existingMastery: existing?.mastery_level || 0
           });
 
-          const upsertPayload: any = {
+          const resolvedTarget = safeTargetWord || existing?.target || undefined;
+          const upsertPayload: Record<string, unknown> = {
             user_id: user.id,
             category: safeCategory,
             word_id: wordId,
             prompt: safePrompt,
             answer: safeAnswer,
+            target: resolvedTarget ?? null,
             times_correct: timesCorrect,
             times_incorrect: timesIncorrect,
             last_tested_at: now,
@@ -308,8 +348,8 @@ export class ProgressService {
               wordId: data.word_id,
               prompt: data.prompt,
               answer: data.answer,
-              targetWord: safeTargetWord || existing?.targetWord,
-              meaningWord: safeMeaningWord || existing?.meaningWord,
+              targetWord: data.target || resolvedTarget,
+              meaningWord: safeMeaningWord,
               timesCorrect: data.times_correct,
               timesIncorrect: data.times_incorrect,
               lastTestedAt: data.last_tested_at,
@@ -370,9 +410,10 @@ export class ProgressService {
    * Return all word IDs that have reached full mastery (masteryLevel >= MASTERY_THRESHOLD)
    */
   static async getMasteredWordIds(languageId: string = 'ru'): Promise<Set<string>> {
+    const safeLang = sanitizeLanguageId(languageId);
     const mastered = new Set<string>();
 
-    const localWords = getLocalWordProgress(languageId);
+    const localWords = getLocalWordProgress(safeLang);
     for (const [id, word] of Object.entries(localWords)) {
       if (word.masteryLevel >= MASTERY_THRESHOLD) {
         mastered.add(id);
@@ -383,17 +424,19 @@ export class ProgressService {
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
-          let query = supabase
+          const { data } = await supabase
             .from('word_progress')
             .select('word_id, language_id')
             .eq('user_id', user.id)
+            .eq('language_id', safeLang)
             .gte('mastery_level', MASTERY_THRESHOLD);
 
-          const { data } = await query;
           if (data) {
             data
-              .filter((row: any) => !row.language_id || row.language_id === languageId)
-              .forEach((row: any) => mastered.add(row.word_id));
+              .filter((row: Record<string, unknown>) => !row.language_id || row.language_id === safeLang)
+              .forEach((row: Record<string, unknown>) => {
+                if (typeof row.word_id === 'string') mastered.add(row.word_id);
+              });
           }
         }
       } catch (err) {
@@ -415,7 +458,7 @@ export class ProgressService {
   }): Promise<QuizSession> {
     const { category, score, totalQuestions, languageId = 'ru' } = params;
     const safeLang = sanitizeLanguageId(languageId);
-    const cleanCategory = (category || '').slice(0, 100);
+    const cleanCategory = sanitizeCategory(category);
     const cleanTotal = clampInt(totalQuestions, 0, 500);
     const cleanScore = clampInt(score, 0, cleanTotal);
     const now = new Date().toISOString();
@@ -427,7 +470,7 @@ export class ProgressService {
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
-          const insertPayload: any = {
+          const insertPayload = {
             user_id: user.id,
             category: cleanCategory,
             score: cleanScore,
@@ -478,11 +521,46 @@ export class ProgressService {
     return session;
   }
 
+  private static mapCloudSession(s: Record<string, unknown>, fallbackLang: string): QuizSession {
+    const score = typeof s.score === 'number' ? s.score : 0;
+    const totalQuestions = typeof s.total_questions === 'number' ? s.total_questions : 0;
+    const fallbackPct = totalQuestions > 0 ? Math.round((score / totalQuestions) * 100) : 0;
+    return {
+      id: String(s.id ?? ''),
+      userId: String(s.user_id ?? ''),
+      languageId: typeof s.language_id === 'string' ? s.language_id : fallbackLang,
+      category: typeof s.category === 'string' ? s.category : 'general',
+      score,
+      totalQuestions,
+      percentage: Number(s.percentage ?? fallbackPct),
+      completedAt: typeof s.completed_at === 'string' ? s.completed_at : new Date().toISOString(),
+    };
+  }
+
+  private static mapCloudWord(w: Record<string, unknown>, fallbackLang: string): WordProgress {
+    return {
+      id: typeof w.id === 'string' ? w.id : undefined,
+      userId: String(w.user_id ?? ''),
+      languageId: typeof w.language_id === 'string' ? w.language_id : fallbackLang,
+      category: typeof w.category === 'string' ? w.category : 'general',
+      wordId: String(w.word_id ?? ''),
+      prompt: typeof w.prompt === 'string' ? w.prompt : '',
+      answer: typeof w.answer === 'string' ? w.answer : '',
+      targetWord: typeof w.target === 'string' ? w.target : undefined,
+      timesCorrect: typeof w.times_correct === 'number' ? w.times_correct : 0,
+      timesIncorrect: typeof w.times_incorrect === 'number' ? w.times_incorrect : 0,
+      lastTestedAt: typeof w.last_tested_at === 'string' ? w.last_tested_at : new Date().toISOString(),
+      masteryLevel: typeof w.mastery_level === 'number' ? w.mastery_level : 0,
+    };
+  }
+
   /**
    * Get overall user statistics (accuracy, totals, words to review) for a specific language
    */
   static async getUserStats(languageId: string = 'ru'): Promise<UserStats> {
-    // 1. Try Supabase if authenticated
+    const safeLang = sanitizeLanguageId(languageId);
+
+    // 1. Try Supabase if authenticated (filter by language_id in SQL to prevent cross-language truncation)
     if (supabase) {
       try {
         const { data: { user } } = await supabase.auth.getUser();
@@ -492,42 +570,23 @@ export class ProgressService {
               .from('quiz_sessions')
               .select('*')
               .eq('user_id', user.id)
+              .eq('language_id', safeLang)
               .order('completed_at', { ascending: false })
               .limit(50),
             supabase
               .from('word_progress')
               .select('*')
               .eq('user_id', user.id)
+              .eq('language_id', safeLang)
           ]);
 
-          const sessions: QuizSession[] = (sessionsRes.data || [])
-            .filter((s: any) => !s.language_id || s.language_id === languageId)
-            .map((s: any) => ({
-              id: s.id,
-              userId: s.user_id,
-              languageId: s.language_id || languageId,
-              category: s.category,
-              score: s.score,
-              totalQuestions: s.total_questions,
-              percentage: Number(s.percentage || Math.round((s.score / s.total_questions) * 100)),
-              completedAt: s.completed_at
-            }));
+          const sessions: QuizSession[] = ((sessionsRes.data || []) as Record<string, unknown>[])
+            .filter((s) => !s.language_id || s.language_id === safeLang)
+            .map((s) => this.mapCloudSession(s, safeLang));
 
-          const words: WordProgress[] = (wordsRes.data || [])
-            .filter((w: any) => !w.language_id || w.language_id === languageId)
-            .map((w: any) => ({
-              id: w.id,
-              userId: w.user_id,
-              languageId: w.language_id || languageId,
-              category: w.category,
-              wordId: w.word_id,
-              prompt: w.prompt,
-              answer: w.answer,
-              timesCorrect: w.times_correct,
-              timesIncorrect: w.times_incorrect,
-              lastTestedAt: w.last_tested_at,
-              masteryLevel: w.mastery_level
-            }));
+          const words: WordProgress[] = ((wordsRes.data || []) as Record<string, unknown>[])
+            .filter((w) => !w.language_id || w.language_id === safeLang)
+            .map((w) => this.mapCloudWord(w, safeLang));
 
           return this.aggregateStats(sessions, words);
         }
@@ -537,46 +596,114 @@ export class ProgressService {
     }
 
     // 2. Fallback to LocalStorage (Guest Mode)
-    const localSessions = getLocalSessions(languageId);
-    const localWords = Object.values(getLocalWordProgress(languageId));
+    const localSessions = getLocalSessions(safeLang);
+    const localWords = Object.values(getLocalWordProgress(safeLang));
     return this.aggregateStats(localSessions, localWords);
   }
 
   /**
-   * Get mastery overview across all specified languages
+   * Get mastery overview across all specified languages in a single batched Supabase fetch
+   * (instead of fanning out 3 network calls per language).
    */
   static async getMultiLanguageMastery(
     languages: Array<{ id: string; totalItems: number }>
   ): Promise<Record<string, { wordsMastered: number; totalItems: number; percentMastered: number; quizzesCompleted: number; averageScore: number }>> {
     const results: Record<string, { wordsMastered: number; totalItems: number; percentMastered: number; quizzesCompleted: number; averageScore: number }> = {};
 
-    await Promise.all(
-      languages.map(async ({ id, totalItems }) => {
-        try {
-          const stats = await this.getUserStats(id);
-          const percentMastered = totalItems > 0
-            ? Math.min(100, Math.round((stats.wordsMasteredCount / totalItems) * 100))
-            : 0;
-
-          results[id] = {
-            wordsMastered: stats.wordsMasteredCount,
-            totalItems,
-            percentMastered,
-            quizzesCompleted: stats.totalQuizzesTaken,
-            averageScore: stats.averageScore
-          };
-        } catch (err) {
-          console.warn(`Could not calculate mastery for ${id}:`, err);
-          results[id] = {
-            wordsMastered: 0,
-            totalItems,
-            percentMastered: 0,
-            quizzesCompleted: 0,
-            averageScore: 0
-          };
-        }
-      })
+    const validLanguages = languages.filter(
+      ({ id }) => typeof id === 'string' && /^[a-z]{2,5}$/.test(id) && !UNSAFE_KEYS.has(id)
     );
+
+    // 1. Batched cloud path: 1 auth lookup + 2 table queries total for all 15 languages
+    if (supabase) {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const [sessionsRes, wordsRes] = await Promise.all([
+            supabase
+              .from('quiz_sessions')
+              .select('language_id, score, total_questions, percentage')
+              .eq('user_id', user.id)
+              .order('completed_at', { ascending: false })
+              .limit(500),
+            supabase
+              .from('word_progress')
+              .select('language_id, mastery_level')
+              .eq('user_id', user.id)
+              .gte('mastery_level', MASTERY_THRESHOLD),
+          ]);
+
+          const sessionBuckets = new Map<string, number[]>();
+          for (const row of (sessionsRes.data || []) as Record<string, unknown>[]) {
+            const lang = typeof row.language_id === 'string' ? row.language_id : 'ru';
+            const score = typeof row.score === 'number' ? row.score : 0;
+            const total = typeof row.total_questions === 'number' ? row.total_questions : 0;
+            const pct = Number(row.percentage ?? (total > 0 ? Math.round((score / total) * 100) : 0));
+            const list = sessionBuckets.get(lang) || [];
+            list.push(pct);
+            sessionBuckets.set(lang, list);
+          }
+
+          const masteredCounts = new Map<string, number>();
+          for (const row of (wordsRes.data || []) as Record<string, unknown>[]) {
+            if (typeof row.mastery_level === 'number' && row.mastery_level < MASTERY_THRESHOLD) continue;
+            const lang = typeof row.language_id === 'string' ? row.language_id : 'ru';
+            masteredCounts.set(lang, (masteredCounts.get(lang) || 0) + 1);
+          }
+
+          for (const { id, totalItems } of validLanguages) {
+            const wordsMastered = masteredCounts.get(id) || 0;
+            const scores = sessionBuckets.get(id) || [];
+            const quizzesCompleted = scores.length;
+            const averageScore =
+              quizzesCompleted > 0
+                ? Math.round(scores.reduce((acc, v) => acc + v, 0) / quizzesCompleted)
+                : 0;
+            const percentMastered =
+              totalItems > 0 ? Math.min(100, Math.round((wordsMastered / totalItems) * 100)) : 0;
+
+            results[id] = {
+              wordsMastered,
+              totalItems,
+              percentMastered,
+              quizzesCompleted,
+              averageScore,
+            };
+          }
+          return results;
+        }
+      } catch (err) {
+        console.warn('Could not batch-fetch multi-language mastery from Supabase, falling back to local:', err);
+      }
+    }
+
+    // 2. Guest localStorage path
+    for (const { id, totalItems } of validLanguages) {
+      try {
+        const localSessions = getLocalSessions(id);
+        const localWords = Object.values(getLocalWordProgress(id));
+        const stats = this.aggregateStats(localSessions, localWords);
+        const percentMastered =
+          totalItems > 0 ? Math.min(100, Math.round((stats.wordsMasteredCount / totalItems) * 100)) : 0;
+
+        results[id] = {
+          wordsMastered: stats.wordsMasteredCount,
+          totalItems,
+          percentMastered,
+          quizzesCompleted: stats.totalQuizzesTaken,
+          averageScore: stats.averageScore,
+        };
+      } catch (err) {
+        console.warn(`Could not calculate mastery for ${id}:`, err);
+        results[id] = {
+          wordsMastered: 0,
+          totalItems,
+          percentMastered: 0,
+          quizzesCompleted: 0,
+          averageScore: 0,
+        };
+      }
+    }
 
     return results;
   }
@@ -584,21 +711,41 @@ export class ProgressService {
   private static syncInFlight = new Set<string>();
 
   /**
+   * Sync guest progress across all languages stored in localStorage when user logs in
+   */
+  static async syncAllGuestDataToCloud(): Promise<void> {
+    if (!supabase) return;
+    const langsWithData = ALL_KNOWN_LANGUAGE_IDS.filter((langId) => {
+      try {
+        return Boolean(
+          localStorage.getItem(getWordsStorageKey(langId)) ||
+          localStorage.getItem(getSessionsStorageKey(langId))
+        );
+      } catch {
+        return false;
+      }
+    });
+    if (langsWithData.length === 0) return;
+    await Promise.all(langsWithData.map((langId) => this.syncGuestDataToCloud(langId)));
+  }
+
+  /**
    * Sync guest progress to Supabase when user logs in
    */
   static async syncGuestDataToCloud(languageId: string = 'ru'): Promise<void> {
-    if (!supabase || this.syncInFlight.has(languageId)) return;
-    this.syncInFlight.add(languageId);
+    const safeLang = sanitizeLanguageId(languageId);
+    if (!supabase || this.syncInFlight.has(safeLang)) return;
+    this.syncInFlight.add(safeLang);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const safeLang = sanitizeLanguageId(languageId);
       const localSessions = getLocalSessions(safeLang);
       const localWords = Object.values(getLocalWordProgress(safeLang));
 
       if (localSessions.length === 0 && localWords.length === 0) return;
 
+      const nowIso = new Date().toISOString();
       let wordsSynced = true;
       let sessionsSynced = true;
 
@@ -607,13 +754,14 @@ export class ProgressService {
       if (validWords.length > 0) {
         const payload = validWords.map(w => ({
           user_id: user.id,
-          category: (w.category || 'general').slice(0, 100),
+          category: sanitizeCategory(w.category),
           word_id: w.wordId,
           prompt: (w.prompt || '').slice(0, 500),
           answer: (w.answer || '').slice(0, 500),
+          target: typeof w.targetWord === 'string' ? w.targetWord.slice(0, 500) : null,
           times_correct: clampInt(w.timesCorrect ?? 0, 0, 100000),
           times_incorrect: clampInt(w.timesIncorrect ?? 0, 0, 100000),
-          last_tested_at: w.lastTestedAt || new Date().toISOString(),
+          last_tested_at: sanitizeIsoDate(w.lastTestedAt, nowIso),
           mastery_level: clampInt(w.masteryLevel ?? 0, 0, MASTERY_THRESHOLD),
           language_id: safeLang
         }));
@@ -632,10 +780,10 @@ export class ProgressService {
           const cleanScore = clampInt(s.score ?? 0, 0, cleanTotal);
           return {
             user_id: user.id,
-            category: (s.category || 'general').slice(0, 100),
+            category: sanitizeCategory(s.category),
             score: cleanScore,
             total_questions: cleanTotal,
-            completed_at: s.completedAt || new Date().toISOString(),
+            completed_at: sanitizeIsoDate(s.completedAt, nowIso),
             language_id: safeLang
           };
         })
@@ -650,19 +798,19 @@ export class ProgressService {
 
       // Clear local guest caches after successful upload to avoid duplicate session inserts on future logins
       if (wordsSynced) {
-        localStorage.removeItem(getWordsStorageKey(languageId));
+        localStorage.removeItem(getWordsStorageKey(safeLang));
       }
       if (sessionsSynced) {
-        localStorage.removeItem(getSessionsStorageKey(languageId));
+        localStorage.removeItem(getSessionsStorageKey(safeLang));
       }
 
       if (wordsSynced && sessionsSynced) {
-        console.info(`Successfully synced guest progress for ${languageId} to Supabase account.`);
+        console.info(`Successfully synced guest progress for ${safeLang} to Supabase account.`);
       }
     } catch (err) {
       console.warn('Could not sync guest progress to cloud:', err);
     } finally {
-      this.syncInFlight.delete(languageId);
+      this.syncInFlight.delete(safeLang);
     }
   }
 
@@ -671,12 +819,12 @@ export class ProgressService {
       return { currentStreak: 0, longestStreak: 0 };
     }
 
-    // Extract unique ISO dates (YYYY-MM-DD)
+    // Extract unique ISO dates (YYYY-MM-DD) safely even if completedAt is malformed
     const uniqueDates = Array.from(
       new Set(
         sessions
-          .map(s => s.completedAt ? s.completedAt.split('T')[0] : '')
-          .filter(Boolean)
+          .map(s => (typeof s?.completedAt === 'string' ? s.completedAt.split('T')[0] : ''))
+          .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d))
       )
     ).sort().reverse();
 

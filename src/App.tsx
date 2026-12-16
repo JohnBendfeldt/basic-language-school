@@ -17,8 +17,9 @@ import AppEmblem from './components/AppEmblem';
 import SearchModal from './components/SearchModal';
 import OfflineAudioModal from './components/OfflineAudioModal';
 import LanguageHub from './components/LanguageHub';
+import ErrorBoundary from './components/ErrorBoundary';
 import { SearchResultItem } from './utils/searchEngine';
-import { FaBars, FaCheckCircle, FaCloudDownloadAlt, FaSearch } from 'react-icons/fa';
+import { FaBars, FaCheckCircle, FaCloudDownloadAlt, FaExternalLinkAlt, FaSearch } from 'react-icons/fa';
 import { initVoices, cancelAllSpeech } from './utils/speech';
 import {
   getVerifiedOfflineLanguages,
@@ -26,92 +27,28 @@ import {
   subscribeOfflineAudioChanges,
 } from './services/offlineAudioService';
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext';
+import { AuthProvider } from './contexts/AuthContext';
+import { getLanguageMeta } from './data/languages';
 import { SupportedLanguageId } from './data/languages/types';
+import { getHubCopy } from './data/hubTranslations';
 import { getPageContent, getLocalizedAppName, getComponentChrome } from './utils/pageDictionary';
 import {
   ROOT_HUB_SEO,
   getCourseCanonicalUrl,
-  resolveLanguageSegment,
+  getStandaloneSiteInfo,
 } from './utils/seoRouting';
+import {
+  AlphabetSubTab,
+  ParsedRoute,
+  buildSectionPath,
+  isGlobalSection,
+  parseAppPath,
+} from './utils/appRouting';
 
-// Map path segments to section IDs
-const PATH_TO_SECTION: Record<string, string> = {
-  '': 'home',
-  'alphabet': 'alphabet',
-  'phrases': 'phrases',
-  'numbers': 'numbers',
-  'time': 'time',
-  'words': 'words',
-  'quiz': 'quiz',
-  'privacy': 'privacy',
-  'terms': 'terms',
-  'about': 'about',
-  'contact': 'about',
-};
-
-interface ParsedRoute {
-  langId?: SupportedLanguageId;
-  section: string;
-  subTab?: 'alphabet' | 'grammar';
-  isLanguageEntry?: boolean;
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void> | void;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
-
-const parsePath = (): ParsedRoute => {
-  if (typeof window === 'undefined') return { section: 'home' };
-
-  const segments = window.location.pathname
-    .toLowerCase()
-    .split('/')
-    .filter(Boolean);
-
-  if (segments.length === 0) {
-    return { section: 'home' };
-  }
-
-  const hasOwn = (obj: object, key: string): boolean =>
-    Object.prototype.hasOwnProperty.call(obj, key);
-
-  let langId: SupportedLanguageId | undefined;
-  let section = 'home';
-  let subTab: 'alphabet' | 'grammar' | undefined;
-  let isLanguageEntry = false;
-
-  // Handle /learn/:lang/:section or /learn/:lang (supports ISO codes and full slugs like /learn/russian)
-  if (segments[0] === 'learn') {
-    const resolved = resolveLanguageSegment(segments[1]);
-    if (resolved) {
-      langId = resolved;
-      if (segments[2] === 'grammar') {
-        section = 'alphabet';
-        subTab = 'grammar';
-      } else {
-        section = segments[2] && hasOwn(PATH_TO_SECTION, segments[2]) ? PATH_TO_SECTION[segments[2]] : 'alphabet';
-      }
-    } else if (segments[1] && hasOwn(PATH_TO_SECTION, segments[1])) {
-      section = PATH_TO_SECTION[segments[1]];
-    }
-  } else {
-    const directLang = resolveLanguageSegment(segments[0]);
-    if (directLang) {
-      // Handle /:lang/:section or /:lang (e.g. /ru, /russian, /en, /english, /fr, /french)
-      langId = directLang;
-      if (!segments[1]) {
-        section = 'alphabet';
-        isLanguageEntry = true;
-      } else if (segments[1] === 'grammar') {
-        section = 'alphabet';
-        subTab = 'grammar';
-      } else {
-        section = hasOwn(PATH_TO_SECTION, segments[1]) ? PATH_TO_SECTION[segments[1]] : 'alphabet';
-      }
-    } else if (hasOwn(PATH_TO_SECTION, segments[0])) {
-      // Handle root /:section (e.g. /alphabet, /quiz, /about, /privacy, /terms)
-      section = PATH_TO_SECTION[segments[0]];
-    }
-  }
-
-  return { langId, section, subTab, isLanguageEntry };
-};
 
 const OFFLINE_BTN_TITLES: Record<SupportedLanguageId, { download: string; ready: string }> = {
   en: { download: 'Download Offline Audio Courses', ready: 'Offline Audio Ready — Manage Courses' },
@@ -149,11 +86,24 @@ const SKIP_LINK_LABELS: Record<SupportedLanguageId, string> = {
   ur: 'مرکزی مواد پر جائیں',
 };
 
+const pauseAllMedia = () => {
+  cancelAllSpeech();
+  if (typeof document !== 'undefined') {
+    document.querySelectorAll('audio').forEach((audio) => {
+      try {
+        audio.pause();
+      } catch (e) {
+        console.warn('Error pausing audio:', e);
+      }
+    });
+  }
+};
+
 const AppContent: React.FC = () => {
   const { currentLanguage, currentMeta, setLanguage, baseLanguage, ui } = useLanguage();
-  const parsed = parsePath();
-  const [activeSection, setActiveSection] = useState<string>(() => parsed.section);
-  const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [initialRoute] = useState<ParsedRoute>(() => parseAppPath());
+  const [activeSection, setActiveSection] = useState<string>(() => initialRoute.section);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isOfflineModalOpen, setIsOfflineModalOpen] = useState(false);
@@ -161,7 +111,9 @@ const AppContent: React.FC = () => {
   const [downloadedOfflineLangs, setDownloadedOfflineLangs] = useState<Set<SupportedLanguageId>>(
     () => new Set(readStoredDownloadedLanguages())
   );
-  const [alphabetSubTab, setAlphabetSubTab] = useState<'alphabet' | 'grammar'>(() => parsed.subTab || 'alphabet');
+  const [alphabetSubTab, setAlphabetSubTab] = useState<AlphabetSubTab>(
+    () => initialRoute.subTab || 'alphabet'
+  );
   const [grammarInitialTab, setGrammarInitialTab] = useState<'flashcards' | 'gender' | 'verbs' | 'descriptions'>('flashcards');
 
   // Platform-aware search shortcut (⌘K on macOS/iOS, Ctrl K on Windows/Linux)
@@ -197,22 +149,8 @@ const AppContent: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const handleSearchResultSelect = (result: SearchResultItem) => {
-    setIsSearchOpen(false);
-    if (result.section === 'alphabet' && result.grammarTab) {
-      setAlphabetSubTab('grammar');
-      setGrammarInitialTab(result.grammarTab);
-      handleSectionChange('alphabet');
-    } else {
-      if (result.section === 'alphabet') {
-        setAlphabetSubTab('alphabet');
-      }
-      handleSectionChange(result.section);
-    }
-  };
-
-  // Update SEO Title & Meta tags dynamically per language and section
-  const updateMeta = useCallback((section: string) => {
+  // Update SEO Title & Meta tags dynamically per language, section, and sub-tab
+  const updateMeta = useCallback((section: string, subTab: AlphabetSubTab) => {
     const applyHeadMeta = (title: string, description: string, canonicalUrl: string) => {
       document.title = title;
 
@@ -271,10 +209,11 @@ const AppContent: React.FC = () => {
       typeof window !== 'undefined'
         ? window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/'
         : '/';
-    const parsedRoute = parsePath();
+    const parsedRoute = parseAppPath(currentPath);
     const isGrammarRoute =
       section === 'alphabet' &&
-      (alphabetSubTab === 'grammar' || currentPath.endsWith('/grammar'));
+      (subTab === 'grammar' || currentPath.endsWith('/grammar'));
+    const isLanguageAboutSubTab = section === 'alphabet' && subTab === 'about';
     const effectiveSection = isGrammarRoute ? 'grammar' : section;
     const safeSection = Object.prototype.hasOwnProperty.call(currentMeta.seo, effectiveSection)
       ? effectiveSection
@@ -287,32 +226,34 @@ const AppContent: React.FC = () => {
         safeSection,
         Boolean(parsedRoute.isLanguageEntry && !isGrammarRoute)
       );
-      applyHeadMeta(seoInfo.title, seoInfo.description, canonicalUrl);
+      const pageTitle = isLanguageAboutSubTab
+        ? `About ${currentMeta.name} & History | ${currentMeta.appName || 'Basic Language School'}`
+        : seoInfo.title;
+      applyHeadMeta(pageTitle, seoInfo.description, canonicalUrl);
     }
-  }, [currentLanguage, currentMeta, baseLanguage, alphabetSubTab]);
+  }, [currentLanguage, currentMeta, baseLanguage]);
 
-  // Handle browser back/forward buttons
+  // Keep head metadata cleanly synchronized with route & language state (single owner, no stale closures)
+  useEffect(() => {
+    updateMeta(activeSection, alphabetSubTab);
+  }, [activeSection, alphabetSubTab, updateMeta]);
+
+  // Handle browser back/forward buttons cleanly (LanguageProvider syncs pair; App syncs section/subTab)
   useEffect(() => {
     const onPopState = () => {
-      const parsed = parsePath();
-      if (parsed.langId && parsed.langId !== currentLanguage) {
-        setLanguage(parsed.langId);
-      }
+      const parsed = parseAppPath();
       setActiveSection(parsed.section);
       if (parsed.subTab) {
         setAlphabetSubTab(parsed.subTab);
       } else if (parsed.section === 'alphabet') {
         setAlphabetSubTab('alphabet');
       }
-      updateMeta(parsed.section);
       window.scrollTo(0, 0);
     };
 
     window.addEventListener('popstate', onPopState);
-    updateMeta(activeSection);
-
     return () => window.removeEventListener('popstate', onPopState);
-  }, [currentLanguage, setLanguage, activeSection, updateMeta]);
+  }, []);
 
   // Keep downloaded offline audio status synchronized across modals & header
   useEffect(() => {
@@ -339,7 +280,7 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
-      setInstallPrompt(e);
+      setInstallPrompt(e as BeforeInstallPromptEvent);
     };
 
     const handleAppInstalled = () => {
@@ -348,11 +289,11 @@ const AppContent: React.FC = () => {
       setIsOfflineModalOpen(true);
     };
 
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt as any);
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
-      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt as any);
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
@@ -371,9 +312,9 @@ const AppContent: React.FC = () => {
       setIsOfflineModalOpen(true);
       return;
     }
-    (installPrompt as any).prompt();
-    Promise.resolve((installPrompt as any).userChoice)
-      .then((choice: any) => {
+    installPrompt.prompt();
+    Promise.resolve(installPrompt.userChoice)
+      .then((choice) => {
         setInstallPrompt(null);
         if (!choice || choice.outcome !== 'dismissed') {
           setOfflineModalFromInstall(true);
@@ -385,40 +326,71 @@ const AppContent: React.FC = () => {
       });
   };
 
-  const handleSectionChange = (section: string) => {
-    cancelAllSpeech();
-    document.querySelectorAll('audio').forEach(audio => {
-      try { audio.pause(); } catch (e) { console.warn('Error pausing audio:', e); }
-    });
+  const handleSectionChange = (section: string, subTabOverride?: AlphabetSubTab) => {
+    pauseAllMedia();
 
-    const isLearnPrefix = window.location.pathname.startsWith('/learn');
-    const newPath =
-      section === 'home'
-        ? '/'
-        : isLearnPrefix
-          ? `/learn/${currentLanguage}/${section}`
-          : `/${section}`;
+    const nextSubTab: AlphabetSubTab =
+      section === 'alphabet' ? subTabOverride || 'alphabet' : alphabetSubTab;
+    const newPath = buildSectionPath(
+      section,
+      currentLanguage,
+      section === 'alphabet' ? nextSubTab : undefined
+    );
+
     if (window.location.pathname !== newPath) {
-      window.history.pushState({ section, lang: currentLanguage }, '', newPath);
+      window.history.pushState({ section, lang: currentLanguage, subTab: nextSubTab }, '', newPath);
     }
 
+    if (section === 'alphabet') {
+      setAlphabetSubTab(nextSubTab);
+    }
     setActiveSection(section);
-    updateMeta(section);
     window.scrollTo(0, 0);
+  };
+
+  const handleAlphabetSubTabChange = (tab: AlphabetSubTab) => {
+    const newPath = buildSectionPath('alphabet', currentLanguage, tab);
+    if (window.location.pathname !== newPath) {
+      window.history.pushState({ section: 'alphabet', lang: currentLanguage, subTab: tab }, '', newPath);
+    }
+    setAlphabetSubTab(tab);
+  };
+
+  const handleSearchResultSelect = (result: SearchResultItem) => {
+    setIsSearchOpen(false);
+    if (result.section === 'alphabet' && result.grammarTab) {
+      setGrammarInitialTab(result.grammarTab);
+      handleSectionChange('alphabet', 'grammar');
+    } else if (result.section === 'alphabet') {
+      handleSectionChange('alphabet', 'alphabet');
+    } else {
+      handleSectionChange(result.section);
+    }
   };
 
   const handleLanguageChange = (newLangId: SupportedLanguageId) => {
     if (newLangId !== currentLanguage) {
       setLanguage(newLangId);
     }
-    const targetSection = activeSection === 'home' ? 'alphabet' : activeSection;
-    const newPath = `/learn/${newLangId}/${targetSection}`;
-    if (window.location.pathname !== newPath) {
-      window.history.pushState({ section: targetSection, lang: newLangId }, '', newPath);
+
+    const fromGlobalPage = isGlobalSection(activeSection);
+    let targetSection = fromGlobalPage ? 'alphabet' : activeSection;
+    if (targetSection === 'time' && !getLanguageMeta(newLangId).hasTimeGuide) {
+      targetSection = 'numbers';
     }
-    if (activeSection === 'home') {
-      setAlphabetSubTab('alphabet');
-      setActiveSection('alphabet');
+    const nextSubTab: AlphabetSubTab = fromGlobalPage ? 'alphabet' : alphabetSubTab;
+    const newPath = buildSectionPath(
+      targetSection,
+      newLangId,
+      targetSection === 'alphabet' ? nextSubTab : undefined
+    );
+
+    if (window.location.pathname !== newPath) {
+      window.history.pushState({ section: targetSection, lang: newLangId, subTab: nextSubTab }, '', newPath);
+    }
+    if (fromGlobalPage || targetSection !== activeSection) {
+      setAlphabetSubTab(nextSubTab);
+      setActiveSection(targetSection);
     }
     window.scrollTo(0, 0);
   };
@@ -427,21 +399,19 @@ const AppContent: React.FC = () => {
     langId: SupportedLanguageId,
     section: 'alphabet' | 'grammar' | 'phrases' | 'quiz' = 'alphabet'
   ) => {
-    cancelAllSpeech();
-    document.querySelectorAll('audio').forEach(audio => {
-      try { audio.pause(); } catch (e) { console.warn('Error pausing audio:', e); }
-    });
+    pauseAllMedia();
 
     if (langId !== currentLanguage) {
       setLanguage(langId);
     }
 
     const nextActiveSection = section === 'grammar' ? 'alphabet' : section;
-    setAlphabetSubTab(section === 'grammar' ? 'grammar' : 'alphabet');
+    const nextSubTab: AlphabetSubTab = section === 'grammar' ? 'grammar' : 'alphabet';
+    setAlphabetSubTab(nextSubTab);
 
-    const newPath = `/learn/${langId}/${section}`;
+    const newPath = buildSectionPath(nextActiveSection, langId, nextSubTab);
     if (window.location.pathname !== newPath) {
-      window.history.pushState({ section: nextActiveSection, lang: langId }, '', newPath);
+      window.history.pushState({ section: nextActiveSection, lang: langId, subTab: nextSubTab }, '', newPath);
     }
     setActiveSection(nextActiveSection);
     window.scrollTo(0, 0);
@@ -463,25 +433,26 @@ const AppContent: React.FC = () => {
         return <LanguageHub onSelectLanguage={handleSelectLanguageFromHub} />;
       case 'alphabet':
         return (
-          <Alphabet 
-            data={currentMeta.data.alphabet} 
+          <Alphabet
+            data={currentMeta.data.alphabet}
             initialSubTab={alphabetSubTab}
             grammarInitialTab={grammarInitialTab}
+            onSubTabChange={handleAlphabetSubTabChange}
           />
         );
       case 'phrases':
         return (
-          <Phrases 
-            data={currentMeta.data.basicPhrases} 
-            title={getSectionTitle('phrases')} 
+          <Phrases
+            data={currentMeta.data.basicPhrases}
+            title={getSectionTitle('phrases')}
             contentType="phrases"
           />
         );
       case 'numbers':
       case 'time':
         return (
-          <NumbersAndTime 
-            numbersData={currentMeta.data.numbers} 
+          <NumbersAndTime
+            numbersData={currentMeta.data.numbers}
             timeData={currentMeta.data.time || []}
             activeTab={activeSection === 'time' ? 'time' : 'numbers'}
             onTabChange={(tab) => handleSectionChange(tab)}
@@ -489,15 +460,15 @@ const AppContent: React.FC = () => {
         );
       case 'words':
         return (
-          <Phrases 
-            data={currentMeta.data.commonWords} 
-            title={getSectionTitle('words')} 
+          <Phrases
+            data={currentMeta.data.commonWords}
+            title={getSectionTitle('words')}
             contentType="words"
           />
         );
       case 'quiz':
         return (
-          <Quiz 
+          <Quiz
             key={`${currentLanguage}-${baseLanguage}`}
             data={{
               alphabet: currentMeta.data.alphabet.map(item => ({
@@ -510,7 +481,7 @@ const AppContent: React.FC = () => {
               numbers: currentMeta.data.numbers,
               commonWords: currentMeta.data.commonWords,
               time: currentMeta.data.time || []
-            }} 
+            }}
           />
         );
       case 'privacy':
@@ -525,13 +496,23 @@ const AppContent: React.FC = () => {
   };
 
   const isHubView = activeSection === 'home';
+  const isCourseView = !isGlobalSection(activeSection);
   const chrome = getComponentChrome(baseLanguage);
+  const hubCopy = getHubCopy(baseLanguage);
   const localizedAppName = getLocalizedAppName(currentLanguage, baseLanguage, currentMeta.appName);
   const headerBrandTitle = isHubView ? 'Basic Language School' : localizedAppName;
   const isActivePairOfflineReady =
     downloadedOfflineLangs.has(currentLanguage) && downloadedOfflineLangs.has(baseLanguage);
   const offlineBtnCopy = OFFLINE_BTN_TITLES[baseLanguage] || OFFLINE_BTN_TITLES.en;
   const offlineBtnLabel = isActivePairOfflineReady ? offlineBtnCopy.ready : offlineBtnCopy.download;
+  const standaloneSite = isCourseView ? getStandaloneSiteInfo(currentLanguage) : null;
+  const standaloneHref = standaloneSite
+    ? activeSection === 'alphabet' && alphabetSubTab !== 'alphabet'
+      ? `${standaloneSite.origin}/`
+      : standaloneSite.sections.includes(activeSection)
+        ? `${standaloneSite.origin}/${activeSection}`
+        : `${standaloneSite.origin}/`
+    : null;
 
   const skipLabel = SKIP_LINK_LABELS[baseLanguage] || ui?.skipToContent || 'Skip to main content';
 
@@ -545,14 +526,14 @@ const AppContent: React.FC = () => {
           <h1
             onClick={(e) => {
               if (e.target === e.currentTarget) {
-                handleSectionChange(isHubView ? 'home' : 'alphabet');
+                handleSectionChange(isHubView ? 'home' : 'alphabet', 'alphabet');
               }
             }}
           >
             <button
               type="button"
               className="brand-home-button"
-              onClick={() => handleSectionChange(isHubView ? 'home' : 'alphabet')}
+              onClick={() => handleSectionChange(isHubView ? 'home' : 'alphabet', 'alphabet')}
               title={isHubView ? 'Basic Language School — 15 Languages' : `Return to ${localizedAppName} lessons`}
             >
               <AppEmblem language={isHubView ? 'hub' : currentLanguage} decorative />
@@ -628,9 +609,9 @@ const AppContent: React.FC = () => {
         </div>
 
         {!isHubView && (
-          <Navigation 
-            activeSection={activeSection} 
-            setActiveSection={handleSectionChange} 
+          <Navigation
+            activeSection={activeSection}
+            setActiveSection={handleSectionChange}
             isOpen={false}
             onGoHome={() => handleSectionChange('home')}
           />
@@ -651,15 +632,31 @@ const AppContent: React.FC = () => {
           onInstallClick={handleInstallClick}
         />
       </header>
-      
+
       <main id="main-content" tabIndex={-1}>
         {renderActiveSection()}
+        {standaloneSite && standaloneHref && (
+          <aside className="course-standalone-companion" aria-label={hubCopy.standaloneAppLabel}>
+            <span>{hubCopy.standaloneBannerPrefix}</span>{' '}
+            <a
+              href={standaloneHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="course-standalone-link"
+              lang={baseLanguage !== 'en' ? 'en' : undefined}
+              dir={baseLanguage !== 'en' ? 'ltr' : undefined}
+            >
+              {hubCopy.standaloneBannerCta(standaloneSite.label)}
+              <FaExternalLinkAlt aria-hidden="true" className="hub-external-icon" />
+            </a>
+          </aside>
+        )}
       </main>
-      
+
       {!isHubView && (
-        <BottomNavigation 
-          activeSection={activeSection} 
-          setActiveSection={handleSectionChange} 
+        <BottomNavigation
+          activeSection={activeSection}
+          setActiveSection={handleSectionChange}
         />
       )}
 
@@ -677,7 +674,7 @@ const AppContent: React.FC = () => {
         onClose={() => setIsOfflineModalOpen(false)}
         openedFromInstall={offlineModalFromInstall}
       />
-      
+
       <footer>
         <p>
           © {new Date().getFullYear()} Basic Language School ·{' '}
@@ -704,7 +701,7 @@ const AppContent: React.FC = () => {
               handleSectionChange('home');
             }}
           >
-            All 15 Languages
+            {hubCopy.allLanguagesLabel}
           </a>{' '}
           ·{' '}
           <a
@@ -758,9 +755,13 @@ const AppContent: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <LanguageProvider>
-      <AppContent />
-    </LanguageProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <LanguageProvider>
+          <AppContent />
+        </LanguageProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 };
 

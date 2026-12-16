@@ -95,7 +95,7 @@ const processSpeechQueue = async (buttonId: string): Promise<void> => {
 // Speak text using browser speech synthesis
 export const speak = (
   text: string, 
-  lang = 'ru-RU',
+  lang = 'en-US',
   buttonId: string,
   onEnd?: () => void,
   onError?: (err: unknown) => void,

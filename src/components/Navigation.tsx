@@ -1,5 +1,6 @@
 import React from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
+import { getHubCopy } from '../data/hubTranslations';
 
 interface NavigationProps {
   activeSection: string;
@@ -14,7 +15,8 @@ const Navigation: React.FC<NavigationProps> = ({
   isOpen,
   onGoHome
 }) => {
-  const { ui } = useLanguage();
+  const { ui, baseLanguage } = useLanguage();
+  const hubCopy = getHubCopy(baseLanguage);
 
   const navItems = [
     { id: 'alphabet', label: ui?.alphabetAndGrammar || ui?.alphabet || 'Alphabet & Grammar' },
@@ -41,7 +43,7 @@ const Navigation: React.FC<NavigationProps> = ({
                 onGoHome();
               }}
             >
-              All 15 Languages
+              {hubCopy.allLanguagesLabel}
             </a>
           </li>
         )}

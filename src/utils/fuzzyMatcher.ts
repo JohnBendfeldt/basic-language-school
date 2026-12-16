@@ -223,10 +223,10 @@ export const canonicalizeWord = (w: string): string => {
  * Normalize an English phrase with comprehensive contractions and synonym canonicalization
  */
 export const normalizeEnglishPhrase = (text: string): string => {
-  let s = text.toLowerCase().trim();
+  let s = (text || '').slice(0, 500).toLowerCase().trim();
 
   // Remove text inside parentheses (e.g. 'Hello (formal)' -> 'Hello')
-  s = s.replace(/\s*\([^)]*\)\s*/g, ' ');
+  s = s.replace(/\([^)]*\)/g, ' ');
 
   // Comprehensive Contraction Map
   const contractionMap: [RegExp, string][] = [
@@ -304,9 +304,10 @@ export const normalizeEnglishPhrase = (text: string): string => {
  * Language-neutral phrase normalizer (strips parentheticals and punctuation without English synonym/contraction rules)
  */
 export const normalizeGenericPhrase = (text: string): string => {
-  return text
+  return (text || '')
+    .slice(0, 500)
     .toLowerCase()
-    .replace(/\s*\([^)]*\)\s*/g, ' ')
+    .replace(/\([^)]*\)/g, ' ')
     .replace(/[.,/#!$%^&*;:{}=\-_`~()?'""¡¿،؛؟।॥、。！？（）]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

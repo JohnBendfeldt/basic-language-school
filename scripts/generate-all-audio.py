@@ -106,12 +106,25 @@ def get_audio_filename(text: str, lang_id: str = "") -> str:
     # Handle Turkish dotted/dotless I
     if lang_id == "tr":
         text = text.replace("İ", "i").replace("I", "ı").replace("\u0307", "")
-    # Remove punctuation, notes in parentheses, slashes
+    # Remove punctuation, notes in parentheses, slashes, backslashes, and control chars
     clean = text.split('/')[0]
     clean = re.sub(r"\s*\([^)]*\)\s*", "", clean)
-    clean = re.sub(r"[?.,!¡¿'’\"«»:？。、！]", "", clean).strip().lower()
+    clean = re.sub(r"[?.,!¡¿'’\"«»:？。、！\\/\x00-\x1f]", "", clean).strip().lower()
     clean = unicodedata.normalize("NFC", clean)
-    return re.sub(r"\s+", "_", clean) + ".mp3"
+    base = re.sub(r"\s+", "_", clean).lstrip(".")
+    if not base or ".." in base:
+        raise ValueError(f"Unsafe audio filename derived from: {text!r}")
+    return base + ".mp3"
+
+
+def safe_child_path(parent_dir: Path, filename: str) -> Path:
+    if not filename or "/" in filename or "\\" in filename or "\x00" in filename or ".." in filename:
+        raise ValueError(f"Unsafe output filename: {filename!r}")
+    resolved_parent = parent_dir.resolve()
+    candidate = (resolved_parent / filename).resolve()
+    if not candidate.is_relative_to(resolved_parent):
+        raise ValueError(f"Output path escapes directory {resolved_parent}: {filename!r}")
+    return candidate
 
 
 def extract_ts_strings(field_name: str, block: str):
@@ -347,7 +360,7 @@ async def process_language(lang_id: str, force: bool = False):
 
         print(f"\n📂 [{cat_name.upper()}] ({len(items)} items)")
         for item in items:
-            out_path = cat_dir / item["filename"]
+            out_path = safe_child_path(cat_dir, item["filename"])
             tasks.append((item, out_path, synthesize_file(sem, item["spoken"], voice, out_path, force)))
 
         for item, out_path, task in tasks:

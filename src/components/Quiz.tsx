@@ -264,9 +264,17 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
   const recapLabels = useMemo(() => getQuizRecapLabels(baseLanguage), [baseLanguage]);
   const targetNameInBase = useMemo(() => LANGUAGE_NAMES_IN_BASE[baseLanguage]?.[currentLanguage] || currentMeta.name, [baseLanguage, currentLanguage, currentMeta.name]);
 
+  const safeGetStorage = (key: string): string | null => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+
   // Session Goal: 5, 10, or 20 questions (persisted per language)
   const [sessionGoal, setSessionGoal] = useState<number>(() => {
-    const saved = localStorage.getItem(`basic_quiz_goal_${currentLanguage}`) || localStorage.getItem('quiz_goal') || localStorage.getItem('russian_quiz_goal');
+    const saved = safeGetStorage(`basic_quiz_goal_${currentLanguage}`) || safeGetStorage('quiz_goal') || safeGetStorage('russian_quiz_goal');
     if (saved) {
       const num = parseInt(saved, 10);
       if ([5, 10, 20].includes(num)) return num;
@@ -276,7 +284,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
 
   // Active Category Filter: 'all', 'alphabet', 'basicPhrases', 'commonWords', 'numbers', 'time', plus topic packs
   const [activeCategory, setActiveCategory] = useState<QuizCategoryFilter>(() => {
-    const saved = localStorage.getItem(`basic_quiz_category_${currentLanguage}`) || localStorage.getItem('quiz_category') || localStorage.getItem('russian_quiz_category');
+    const saved = safeGetStorage(`basic_quiz_category_${currentLanguage}`) || safeGetStorage('quiz_category') || safeGetStorage('russian_quiz_category');
     if (saved && ALL_QUIZ_CATEGORIES.some(c => c.id === saved)) {
       return saved as QuizCategoryFilter;
     }
@@ -285,7 +293,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
 
   // Active Vocabulary Level Filter: 'all' | 1 | 2 | 3
   const [activeLevel, setActiveLevel] = useState<QuizLevelFilter>(() => {
-    const saved = localStorage.getItem(`basic_quiz_level_${currentLanguage}`);
+    const saved = safeGetStorage(`basic_quiz_level_${currentLanguage}`);
     if (saved && ['all', '1', '2', '3'].includes(saved)) {
       return saved === 'all' ? 'all' : (parseInt(saved, 10) as 1 | 2 | 3);
     }
@@ -298,7 +306,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
 
   // Practice Modality Mode: 'writing' | 'listening' | 'all'
   const [quizMode, setQuizMode] = useState<QuizMode>(() => {
-    const saved = localStorage.getItem(`basic_quiz_mode_${currentLanguage}`) || localStorage.getItem('basic_quiz_mode');
+    const saved = safeGetStorage(`basic_quiz_mode_${currentLanguage}`) || safeGetStorage('basic_quiz_mode');
     if (saved && ['writing', 'listening', 'all'].includes(saved)) {
       return saved as QuizMode;
     }

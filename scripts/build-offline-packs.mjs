@@ -16,37 +16,67 @@ export const PACK_LANGUAGES = [
  * identically across macOS (APFS) and Linux (Netlify ext4).
  */
 export function buildLanguagePackBuffer(audioRoot, lang) {
-  const langDir = path.join(audioRoot, lang);
+  if (typeof lang !== 'string' || !PACK_LANGUAGES.includes(lang)) {
+    throw new Error(`Unsupported offline pack language: ${String(lang)}`);
+  }
+
+  const resolvedAudioRoot = fs.realpathSync(path.resolve(audioRoot));
+  const langDir = path.join(resolvedAudioRoot, lang);
   const manifestPath = path.join(langDir, 'manifest.json');
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`Missing manifest.json at ${manifestPath}`);
+  }
+  const resolvedLangDir = fs.realpathSync(langDir);
+  if (!resolvedLangDir.startsWith(resolvedAudioRoot + path.sep)) {
+    throw new Error(`Unsafe offline pack language directory for ${lang}`);
   }
 
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const diskLookup = new Map();
 
-  for (const sub of fs.readdirSync(langDir)) {
-    const subPath = path.join(langDir, sub);
-    if (!fs.statSync(subPath).isDirectory()) continue;
+  for (const sub of fs.readdirSync(resolvedLangDir)) {
+    const subPath = path.join(resolvedLangDir, sub);
+    const subStat = fs.lstatSync(subPath);
+    if (subStat.isSymbolicLink() || !subStat.isDirectory()) continue;
     for (const entry of fs.readdirSync(subPath)) {
       if (!entry.toLowerCase().endsWith('.mp3')) continue;
-      diskLookup.set(`${sub}/${entry.normalize('NFC')}`, path.join(subPath, entry));
+      const entryPath = path.join(subPath, entry);
+      const entryStat = fs.lstatSync(entryPath);
+      if (entryStat.isSymbolicLink() || !entryStat.isFile()) continue;
+      diskLookup.set(`${sub}/${entry.normalize('NFC')}`, entryPath);
     }
   }
 
   const chunks = [];
   let actualTotalBytes = 0;
 
-  const resolvedLangDir = path.resolve(langDir);
   for (let i = 0; i < manifest.files.length; i++) {
     const relPath = manifest.files[i];
+    if (
+      typeof relPath !== 'string' ||
+      !relPath ||
+      relPath.includes('\0') ||
+      relPath.includes('..') ||
+      relPath.startsWith('/') ||
+      relPath.startsWith('\\')
+    ) {
+      throw new Error(`Unsafe offline pack entry path for ${lang}: ${String(relPath)}`);
+    }
     let diskPath = diskLookup.get(relPath.normalize('NFC'));
     if (!diskPath) {
       const candidate = path.resolve(resolvedLangDir, relPath);
       if (!candidate.startsWith(resolvedLangDir + path.sep)) {
         throw new Error(`Unsafe offline pack entry path for ${lang}: ${relPath}`);
       }
-      diskPath = candidate;
+      const stat = fs.lstatSync(candidate);
+      if (stat.isSymbolicLink() || !stat.isFile()) {
+        throw new Error(`Refusing to pack symlink or non-file for ${lang}: ${relPath}`);
+      }
+      const realCandidate = fs.realpathSync(candidate);
+      if (!realCandidate.startsWith(resolvedLangDir + path.sep)) {
+        throw new Error(`Unsafe resolved path for ${lang}: ${relPath}`);
+      }
+      diskPath = realCandidate;
     }
     const buf = fs.readFileSync(diskPath);
     if (Array.isArray(manifest.sizes) && manifest.sizes[i] !== buf.length) {

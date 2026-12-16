@@ -27,6 +27,8 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({
       case 'zh': return '拼音 &\n语法';
       case 'hi': return 'वर्णमाला &\nव्याकरण';
       case 'ar': return 'الحروف و\nالقواعد';
+      case 'bn': return 'বর্ণমালা ও\nব্যাকরণ';
+      case 'ur': return 'حروف اور\nگرامر';
       default: return 'Alphabet &\nGrammar';
     }
   };

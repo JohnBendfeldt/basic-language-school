@@ -70,7 +70,7 @@ describe('App', () => {
     fireEvent.click(backBtn);
 
     await waitFor(() => {
-      expect(window.location.pathname).toBe('/alphabet');
+      expect(window.location.pathname).toBe('/learn/ru/alphabet');
       expect(screen.getByRole('heading', { name: /russian alphabet/i, level: 2 })).toBeInTheDocument();
     });
   });
@@ -87,7 +87,7 @@ describe('App', () => {
     fireEvent.click(timeTabBtn);
 
     await waitFor(() => {
-      expect(window.location.pathname).toBe('/time');
+      expect(window.location.pathname).toBe('/learn/ru/time');
       expect(screen.getByRole('heading', { name: /russian time grammar rules/i, level: 2 })).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: /telling time & time phrases/i, level: 2 })).toBeInTheDocument();
     });

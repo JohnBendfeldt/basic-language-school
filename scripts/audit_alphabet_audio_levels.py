@@ -11,19 +11,28 @@ Usage:
   python3 scripts/audit_alphabet_audio_levels.py --lang all
 """
 
-import os
 import sys
 import argparse
 import subprocess
+import tempfile
 import wave
 import audioop
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_AUDIO = ROOT / "public" / "audio"
+SUPPORTED_LANGS = (
+    "fr", "en", "es", "de", "ru", "pt", "tr", "id",
+    "ja", "ko", "zh", "hi", "ar", "bn", "ur"
+)
 
 def audit_language(lang_id: str) -> dict:
-    lang_dir = PUBLIC_AUDIO / lang_id / "alphabet"
+    if lang_id not in SUPPORTED_LANGS:
+        return {"error": f"Unsupported language code: {lang_id}"}
+
+    lang_dir = (PUBLIC_AUDIO / lang_id / "alphabet").resolve()
+    if not lang_dir.is_relative_to(PUBLIC_AUDIO.resolve()):
+        return {"error": f"Unsafe language path: {lang_id}"}
     if not lang_dir.exists():
         return {"error": f"Directory not found: {lang_dir}"}
 
@@ -38,45 +47,42 @@ def audit_language(lang_id: str) -> dict:
     print(f"{'Letter / File':<20} | {'Duration':<10} | {'Peak (0-32767)':<16} | {'RMS Loudness':<14} | {'Status'}")
     print("-" * 75)
 
-    for mp3 in mp3_files:
-        wav_tmp = f"/tmp/audit_{lang_id}_{mp3.stem}.wav"
-        try:
-            # Convert MP3 to 16-bit PCM WAV for accurate mathematical analysis
-            subprocess.run(
-                ["/usr/bin/afconvert", "-f", "WAVE", "-d", "LEI16", str(mp3), wav_tmp],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
+    with tempfile.TemporaryDirectory(prefix=f"bls_audit_{lang_id}_") as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        for idx, mp3 in enumerate(mp3_files):
+            wav_tmp = str(tmp_root / f"clip_{idx}.wav")
+            try:
+                # Convert MP3 to 16-bit PCM WAV for accurate mathematical analysis
+                subprocess.run(
+                    ["/usr/bin/afconvert", "-f", "WAVE", "-d", "LEI16", str(mp3), wav_tmp],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL
+                )
 
-            with wave.open(wav_tmp, "rb") as w:
-                nframes = w.getnframes()
-                framerate = w.getframerate()
-                sampwidth = w.getsampwidth()
-                frames = w.readframes(nframes)
-                duration = nframes / max(framerate, 1)
-                peak = audioop.max(frames, sampwidth)
-                rms = audioop.rms(frames, sampwidth)
+                with wave.open(wav_tmp, "rb") as w:
+                    nframes = w.getnframes()
+                    framerate = w.getframerate()
+                    sampwidth = w.getsampwidth()
+                    frames = w.readframes(nframes)
+                    duration = nframes / max(framerate, 1)
+                    peak = audioop.max(frames, sampwidth)
+                    rms = audioop.rms(frames, sampwidth)
 
-            if os.path.exists(wav_tmp):
-                os.remove(wav_tmp)
+                if rms < 800 or peak < 8000:
+                    status = "FAIL: TOO QUIET / SILENT"
+                    issues.append(f"{mp3.name}: Peak={peak}, RMS={rms} (below audible threshold)")
+                elif rms < 1500:
+                    status = "WARN: LOW VOLUME"
+                else:
+                    status = "PASS: AUDIBLE & STRONG"
 
-            if rms < 800 or peak < 8000:
-                status = "FAIL: TOO QUIET / SILENT"
-                issues.append(f"{mp3.name}: Peak={peak}, RMS={rms} (below audible threshold)")
-            elif rms < 1500:
-                status = "WARN: LOW VOLUME"
-            else:
-                status = "PASS: AUDIBLE & STRONG"
+                print(f"{mp3.stem:<20} | {duration:6.2f}s    | {peak:16} | {rms:14} | {status}")
+                results.append({"file": mp3.name, "duration": duration, "peak": peak, "rms": rms, "status": status})
 
-            print(f"{mp3.stem:<20} | {duration:6.2f}s    | {peak:16} | {rms:14} | {status}")
-            results.append({"file": mp3.name, "duration": duration, "peak": peak, "rms": rms, "status": status})
-
-        except Exception as e:
-            if os.path.exists(wav_tmp):
-                os.remove(wav_tmp)
-            print(f"{mp3.stem:<20} | ERROR: {e}")
-            issues.append(f"{mp3.name}: Error analyzing: {e}")
+            except Exception as e:
+                print(f"{mp3.stem:<20} | ERROR: {e}")
+                issues.append(f"{mp3.name}: Error analyzing: {e}")
 
     avg_rms = sum(r["rms"] for r in results) / max(len(results), 1)
     avg_peak = sum(r["peak"] for r in results) / max(len(results), 1)
@@ -94,11 +100,16 @@ def audit_language(lang_id: str) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description="Audit alphabet audio sound levels")
-    parser.add_argument("--lang", default="fr", help="Language code (fr, en, es, de, ru, all)")
+    parser.add_argument(
+        "--lang",
+        default="fr",
+        choices=[*SUPPORTED_LANGS, "all"],
+        help="Language code (all or any supported 2-letter code)"
+    )
     args = parser.parse_args()
 
     if args.lang == "all":
-        langs = ["fr", "en", "es", "de", "ru", "pt", "tr", "id", "ja", "ko", "zh", "hi", "ar"]
+        langs = list(SUPPORTED_LANGS)
     else:
         langs = [args.lang]
 

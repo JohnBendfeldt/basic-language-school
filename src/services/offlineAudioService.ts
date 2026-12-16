@@ -124,18 +124,57 @@ const writeStoredDownloadedLanguages = (langs: Iterable<SupportedLanguageId>) =>
   }
 };
 
+const ALLOWED_AUDIO_FOLDERS = new Set([
+  'alphabet',
+  'examples',
+  'phrases',
+  'words',
+  'numbers',
+  'time',
+  'grammar',
+]);
+const MAX_PACK_BYTES = 64 * 1024 * 1024; // 64 MiB upper bound per language pack
+const MAX_CLIP_BYTES = 5 * 1024 * 1024;  // 5 MiB upper bound per individual MP3 clip
+
+const isSupportedOfflineLang = (lang: unknown): lang is SupportedLanguageId =>
+  typeof lang === 'string' && Object.prototype.hasOwnProperty.call(OFFLINE_AUDIO_PACK_INFO, lang);
+
+const isHtmlOrJsonContentType = (contentType: string): boolean => {
+  const ct = contentType.toLowerCase();
+  return ct.includes('text/html') || ct.includes('application/json') || ct.includes('text/plain');
+};
+
 /**
  * Converts a relative manifest entry (e.g. "phrases/buenos_días.mp3") into the exact
  * URL-encoded path produced by PronunciationButton.getCandidateAudioPathsForText.
+ * Rejects path traversal segments and non-allowlisted folders.
  */
 export const manifestEntryToAudioUrl = (lang: SupportedLanguageId, relPath: string): string => {
+  if (!isSupportedOfflineLang(lang)) {
+    throw new Error(`Unsupported offline audio language: ${String(lang)}`);
+  }
+  if (
+    typeof relPath !== 'string' ||
+    !relPath ||
+    !relPath.toLowerCase().endsWith('.mp3') ||
+    relPath.includes('..') ||
+    relPath.startsWith('/') ||
+    relPath.startsWith('\\') ||
+    /[\u0000-\u001f]/.test(relPath)
+  ) {
+    throw new Error(`Invalid manifest audio entry: ${String(relPath)}`);
+  }
   const slashIdx = relPath.indexOf('/');
   if (slashIdx === -1) {
     const clean = relPath.replace(/\.mp3$/i, '').normalize('NFC');
     return `/audio/${lang}/${encodeURIComponent(clean)}.mp3`;
   }
-  const folder = relPath.slice(0, slashIdx);
-  const filePart = relPath.slice(slashIdx + 1).replace(/\.mp3$/i, '').normalize('NFC');
+  const folder = relPath.slice(0, slashIdx).toLowerCase();
+  const rest = relPath.slice(slashIdx + 1);
+  if (!ALLOWED_AUDIO_FOLDERS.has(folder) || !rest || rest.includes('/') || rest.startsWith('\\')) {
+    throw new Error(`Disallowed manifest audio folder or nested path: ${relPath}`);
+  }
+  const filePart = rest.replace(/\.mp3$/i, '').normalize('NFC');
   return `/audio/${lang}/${folder}/${encodeURIComponent(filePart)}.mp3`;
 };
 
@@ -201,38 +240,56 @@ export const getVerifiedOfflineLanguages = async (): Promise<Set<SupportedLangua
   }
 };
 
+const parseAndValidateManifest = (raw: unknown, lang: SupportedLanguageId): LanguageManifestPayload => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`Malformed audio manifest payload for ${lang}`);
+  }
+  const obj = raw as Record<string, unknown>;
+  if (!Array.isArray(obj.files) || !obj.files.every((f) => typeof f === 'string')) {
+    throw new Error(`Invalid audio manifest files list for ${lang}`);
+  }
+  return obj as unknown as LanguageManifestPayload;
+};
+
 const fetchLanguageManifest = async (
   lang: SupportedLanguageId,
   signal?: AbortSignal
 ): Promise<LanguageManifestPayload> => {
+  if (!isSupportedOfflineLang(lang)) {
+    throw new Error(`Unsupported offline audio language: ${String(lang)}`);
+  }
   const manifestUrl = `/audio/${lang}/manifest.json`;
   if (isCacheStorageSupported()) {
     try {
       const mCache = await window.caches.open(OFFLINE_MANIFEST_CACHE_NAME);
       const resp = await fetch(manifestUrl, { signal });
-      if (resp.ok) {
-        await mCache.put(manifestUrl, resp.clone()).catch(() => {});
-        return (await resp.json()) as LanguageManifestPayload;
+      const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+      if (resp.ok && !contentType.includes('text/html')) {
+        const cloned = resp.clone();
+        const parsed = parseAndValidateManifest(await resp.json(), lang);
+        await mCache.put(manifestUrl, cloned).catch(() => {});
+        return parsed;
       }
       const cached = await mCache.match(manifestUrl);
       if (cached) {
-        return (await cached.json()) as LanguageManifestPayload;
+        return parseAndValidateManifest(await cached.json(), lang);
       }
     } catch (err) {
       const mCache = await window.caches.open(OFFLINE_MANIFEST_CACHE_NAME);
       const cached = await mCache.match(manifestUrl);
       if (cached) {
-        return (await cached.json()) as LanguageManifestPayload;
+        return parseAndValidateManifest(await cached.json(), lang);
       }
       throw err;
     }
   }
 
   const resp = await fetch(manifestUrl, { signal });
-  if (!resp.ok) {
+  const contentType = (resp.headers.get('content-type') || '').toLowerCase();
+  if (!resp.ok || contentType.includes('text/html')) {
     throw new Error(`Failed to fetch audio manifest for ${lang} (${resp.status})`);
   }
-  return (await resp.json()) as LanguageManifestPayload;
+  return parseAndValidateManifest(await resp.json(), lang);
 };
 
 const sleepWithAbort = (ms: number, signal?: AbortSignal): Promise<void> =>
@@ -274,8 +331,8 @@ const fetchWithRetry = async (
       } catch {
         // ignore
       }
-    } catch (err: any) {
-      if (signal?.aborted || err?.name === 'AbortError') throw err;
+    } catch (err: unknown) {
+      if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
       if (attempt === maxRetries) throw err;
     }
     if (attempt < maxRetries) {
@@ -289,7 +346,7 @@ const fetchWithRetry = async (
 /**
  * Streams `/audio/<lang>/offline-pack.bin` in a single HTTP request and slices each MP3
  * directly into Cache Storage ('bls-offline-audio-v1') using byte lengths from manifest.json.
- * Returns true if the binary pack succeeded, or false if unavailable so caller can fall back.
+ * Returns true if the binary pack succeeded, or false if unavailable/malformed so caller can fall back.
  */
 const tryDownloadLanguageViaBinaryPack = async (
   lang: SupportedLanguageId,
@@ -303,9 +360,25 @@ const tryDownloadLanguageViaBinaryPack = async (
   if (
     !Array.isArray(manifest.sizes) ||
     manifest.sizes.length !== urls.length ||
-    typeof manifest.totalBytes !== 'number' ||
-    manifest.totalBytes <= 0
+    !Number.isSafeInteger(manifest.totalBytes) ||
+    manifest.totalBytes <= 0 ||
+    manifest.totalBytes > MAX_PACK_BYTES
   ) {
+    return false;
+  }
+
+  let declaredSum = 0;
+  for (let i = 0; i < manifest.sizes.length; i++) {
+    const entrySize = manifest.sizes[i];
+    if (!Number.isSafeInteger(entrySize) || entrySize <= 0 || entrySize > MAX_CLIP_BYTES) {
+      return false;
+    }
+    declaredSum += entrySize;
+    if (declaredSum > manifest.totalBytes) {
+      return false;
+    }
+  }
+  if (declaredSum !== manifest.totalBytes) {
     return false;
   }
 
@@ -319,13 +392,13 @@ const tryDownloadLanguageViaBinaryPack = async (
   let resp: Response;
   try {
     resp = await fetchWithRetry(packUrl, signal, 2);
-  } catch (err: any) {
-    if (signal?.aborted || err?.name === 'AbortError') throw err;
+  } catch (err: unknown) {
+    if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
     return false;
   }
 
   const contentType = (resp.headers.get('content-type') || '').toLowerCase();
-  if (!resp.ok || resp.status !== 200 || contentType.includes('text/html')) {
+  if (!resp.ok || resp.status !== 200 || isHtmlOrJsonContentType(contentType)) {
     try {
       await resp.body?.cancel();
     } catch {
@@ -363,8 +436,8 @@ const tryDownloadLanguageViaBinaryPack = async (
           onVirtualDelta(streamProgressFiles, false);
         }
       }
-    } catch (err: any) {
-      if (signal?.aborted || err?.name === 'AbortError') throw err;
+    } catch (err: unknown) {
+      if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) throw err;
       return false;
     }
 
@@ -407,8 +480,14 @@ const tryDownloadLanguageViaBinaryPack = async (
   for (let i = 0; i < urls.length; i++) {
     const size = manifest.sizes[i];
     const url = urls[i];
+    if (offset + size > packBytes.byteLength) {
+      return false;
+    }
     if (!cachedPathSet.has(url)) {
       const sliceBuffer = packBytes.slice(offset, offset + size);
+      if (sliceBuffer.byteLength !== size) {
+        return false;
+      }
       const response = new Response(sliceBuffer, {
         status: 200,
         headers: {
@@ -441,7 +520,7 @@ export const downloadOfflineLanguages = async (
   signal?: AbortSignal,
   concurrency: number = 4
 ): Promise<{ downloaded: SupportedLanguageId[]; failedFiles: number }> => {
-  const uniqueLangs = Array.from(new Set(langs));
+  const uniqueLangs = Array.from(new Set(langs)).filter(isSupportedOfflineLang);
   if (uniqueLangs.length === 0 || !isCacheStorageSupported()) {
     return { downloaded: [], failedFiles: 0 };
   }
@@ -460,7 +539,8 @@ export const downloadOfflineLanguages = async (
     if (!cachedPathSet.has(sfx)) {
       try {
         const sfxResp = await fetch(sfx, { signal });
-        if (sfxResp.ok) {
+        const sfxType = (sfxResp.headers.get('content-type') || '').toLowerCase();
+        if (sfxResp.ok && sfxResp.status === 200 && !isHtmlOrJsonContentType(sfxType)) {
           await cache.put(sfx, sfxResp);
           cachedPathSet.add(sfx);
         }
@@ -569,15 +649,16 @@ export const downloadOfflineLanguages = async (
           const url = remainingUrls[idx];
           try {
             const resp = await fetchWithRetry(url, signal, 3);
-            if (resp.ok && resp.status === 200) {
+            const clipType = (resp.headers.get('content-type') || '').toLowerCase();
+            if (resp.ok && resp.status === 200 && !isHtmlOrJsonContentType(clipType)) {
               await cache.put(url, resp);
               cachedPathSet.add(url);
             } else {
               failedFiles += 1;
               langFailures += 1;
             }
-          } catch (err: any) {
-            if (signal?.aborted || err?.name === 'AbortError') {
+          } catch (err: unknown) {
+            if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
               throw err;
             }
             failedFiles += 1;
@@ -618,6 +699,7 @@ export const downloadOfflineLanguages = async (
  * Deletes all cached MP3 clips for a single language to free device storage.
  */
 export const removeOfflineLanguage = async (lang: SupportedLanguageId): Promise<void> => {
+  if (!isSupportedOfflineLang(lang)) return;
   const prefix = `/audio/${lang}/`;
   for (const [pathKey, blobUrl] of Array.from(blobUrlMap.entries())) {
     if (pathKey.startsWith(prefix)) {

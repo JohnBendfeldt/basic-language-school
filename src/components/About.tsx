@@ -11,6 +11,8 @@ interface OpenSourceRepoItem {
   name: string;
   slug: string;
   url: string;
+  liveUrl: string;
+  liveLabel: string;
   description: string;
 }
 
@@ -19,24 +21,32 @@ const OPEN_SOURCE_REPOS: OpenSourceRepoItem[] = [
     name: 'Basic Language School',
     slug: 'JohnBendfeldt/basic-language-school',
     url: 'https://github.com/JohnBendfeldt/basic-language-school',
+    liveUrl: 'https://basiclanguage.school/',
+    liveLabel: 'basiclanguage.school',
     description: 'Multi-language PWA hub with 15 languages, 210 bidirectional pairs, offline audio packs, and phonetic keyboards.',
   },
   {
     name: 'Basic English',
     slug: 'JohnBendfeldt/basic-english',
     url: 'https://github.com/JohnBendfeldt/basic-english',
+    liveUrl: 'https://basicenglish.school/',
+    liveLabel: 'basicenglish.school',
     description: 'Standalone English alphabet, phonics, numbers, and vocabulary PWA (basicenglish.school).',
   },
   {
     name: 'Basic French',
     slug: 'JohnBendfeldt/basic-french',
     url: 'https://github.com/JohnBendfeldt/basic-french',
+    liveUrl: 'https://basicfrench.org/',
+    liveLabel: 'basicfrench.org',
     description: 'Standalone French phonetics, numbers, time, and accent-forgiving quiz PWA (basicfrench.org).',
   },
   {
     name: 'Basic Russian',
     slug: 'JohnBendfeldt/basic-russian',
     url: 'https://github.com/JohnBendfeldt/basic-russian',
+    liveUrl: 'https://basicrussian.org/',
+    liveLabel: 'basicrussian.org',
     description: 'Standalone Russian & Cyrillic PWA with virtual keyboard and live Latin-to-Cyrillic transliteration (basicrussian.org).',
   },
 ];
@@ -162,20 +172,32 @@ export const About: React.FC<AboutProps> = ({ onNavigate }) => {
           dir={englishPassageLang ? 'ltr' : undefined}
         >
           {OPEN_SOURCE_REPOS.map((repo) => (
-            <a
-              key={repo.slug}
-              href={repo.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="about-repo-card"
-            >
+            <div key={repo.slug} className="about-repo-card">
               <span className="about-repo-header">
                 <FaGithub className="about-repo-icon" aria-hidden="true" />
                 <span className="about-repo-title">{repo.name}</span>
               </span>
               <span className="about-repo-desc">{repo.description}</span>
-              <span className="about-repo-slug">{repo.slug} ↗</span>
-            </a>
+              <span className="about-repo-links-row">
+                <a
+                  href={repo.liveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="about-repo-slug"
+                >
+                  {repo.liveLabel} ↗
+                </a>
+                <span aria-hidden="true">·</span>
+                <a
+                  href={repo.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="about-repo-slug"
+                >
+                  {repo.slug} ↗
+                </a>
+              </span>
+            </div>
           ))}
         </div>
 
