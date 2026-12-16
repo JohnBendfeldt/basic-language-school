@@ -6,6 +6,10 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const SUPPORTED_PACK_LANGS = new Set([
+  'en', 'es', 'fr', 'de', 'pt', 'ru', 'id', 'tr', 'zh', 'ja', 'ko', 'hi', 'ar', 'bn', 'ur',
+]);
+
 const offlinePackDevPlugin = (): Plugin => ({
   name: 'offline-pack-dev-middleware',
   configureServer(server) {
@@ -18,6 +22,10 @@ const offlinePackDevPlugin = (): Plugin => ({
       }
 
       const lang = match[1].toLowerCase();
+      if (!SUPPORTED_PACK_LANGS.has(lang)) {
+        next();
+        return;
+      }
       const langDir = path.resolve(process.cwd(), 'public', 'audio', lang);
       const manifestPath = path.join(langDir, 'manifest.json');
       if (!fs.existsSync(manifestPath)) {
@@ -33,14 +41,16 @@ const offlinePackDevPlugin = (): Plugin => ({
         const diskLookup = new Map<string, string>();
         for (const sub of fs.readdirSync(langDir)) {
           const subPath = path.join(langDir, sub);
-          if (!fs.statSync(subPath).isDirectory()) continue;
+          if (fs.lstatSync(subPath).isSymbolicLink() || !fs.statSync(subPath).isDirectory()) continue;
           for (const entry of fs.readdirSync(subPath)) {
             if (!entry.toLowerCase().endsWith('.mp3')) continue;
-            diskLookup.set(`${sub}/${entry.normalize('NFC')}`, path.join(subPath, entry));
+            const entryPath = path.join(subPath, entry);
+            if (fs.lstatSync(entryPath).isSymbolicLink()) continue;
+            diskLookup.set(`${sub}/${entry.normalize('NFC')}`, entryPath);
           }
         }
 
-        const resolvedLangDir = path.resolve(langDir);
+        const resolvedLangDir = fs.realpathSync(langDir);
         const chunks = manifest.files.map((rel) => {
           let diskPath = diskLookup.get(rel.normalize('NFC'));
           if (!diskPath) {
@@ -48,7 +58,11 @@ const offlinePackDevPlugin = (): Plugin => ({
             if (!candidate.startsWith(resolvedLangDir + path.sep)) {
               throw new Error('Unsafe manifest file path');
             }
-            diskPath = candidate;
+            const realCandidate = fs.realpathSync(candidate);
+            if (!realCandidate.startsWith(resolvedLangDir + path.sep)) {
+              throw new Error('Unsafe manifest symlink path');
+            }
+            diskPath = realCandidate;
           }
           return fs.readFileSync(diskPath);
         });
@@ -65,6 +79,30 @@ const offlinePackDevPlugin = (): Plugin => ({
 });
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('@supabase/')) return 'vendor-supabase';
+            if (id.includes('react-icons')) return 'vendor-icons';
+            if (id.includes('/react-dom/') || id.includes('/react/')) return 'vendor-react';
+            return 'vendor';
+          }
+          if (id.includes('/src/data/languages/aboutTranslations/')) {
+            return 'data-about-i18n';
+          }
+          if (id.includes('/src/data/languages/grammarFlashcards/') || id.includes('/src/data/languages/grammarData')) {
+            return 'data-grammar';
+          }
+          if (id.includes('/src/data/languages/')) {
+            return 'data-languages';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   plugins: [
     react(),
     offlinePackDevPlugin(),
@@ -88,22 +126,38 @@ export default defineConfig({
         ],
         runtimeCaching: [
           {
-            urlPattern: ({ request }: { request: Request }) => request.mode === 'navigate',
+            // Cache same-origin HTML navigations only, explicitly excluding OAuth callback URLs
+            urlPattern: ({ request, url, sameOrigin }: { request: Request; url: URL; sameOrigin: boolean }) =>
+              sameOrigin &&
+              request.mode === 'navigate' &&
+              !url.searchParams.has('code') &&
+              !url.searchParams.has('state') &&
+              !url.searchParams.has('error') &&
+              !url.searchParams.has('token') &&
+              !url.searchParams.has('access_token') &&
+              !url.searchParams.has('id_token'),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'html-cache',
               networkTimeoutSeconds: 3,
+              cacheableResponse: {
+                statuses: [200],
+              },
               expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 24 * 60 * 60, // 24 hours
+                maxEntries: 20,
+                maxAgeSeconds: 7 * 24 * 60 * 60, // 7 days offline shell resilience
               },
             },
           },
           {
-            urlPattern: /\/audio\/[a-z]{2}\/manifest\.json$/i,
+            urlPattern: ({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) =>
+              sameOrigin && /\/audio\/[a-z]{2}\/manifest\.json$/i.test(url.pathname),
             handler: 'StaleWhileRevalidate',
             options: {
               cacheName: 'bls-audio-manifests-v1',
+              cacheableResponse: {
+                statuses: [200],
+              },
               expiration: {
                 maxEntries: 25,
                 maxAgeSeconds: 30 * 24 * 60 * 60,
@@ -111,13 +165,14 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /\.(?:mp3|wav|mp4)$/i,
+            urlPattern: ({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) =>
+              sameOrigin && /\.(?:mp3|wav|mp4)$/i.test(url.pathname),
             handler: 'CacheFirst',
             options: {
               cacheName: 'bls-offline-audio-v1',
               rangeRequests: true,
               cacheableResponse: {
-                statuses: [0, 200],
+                statuses: [200],
               },
               expiration: {
                 maxEntries: 20000,

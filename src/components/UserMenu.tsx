@@ -1,22 +1,25 @@
 import React, { useState, useEffect, useRef } from 'react';
+import type { User } from '@supabase/supabase-js';
 import { FaUser, FaSignOutAlt, FaChartLine, FaSignInAlt, FaGoogle, FaMicrosoft, FaGithub, FaShieldAlt, FaFileContract, FaInfoCircle } from 'react-icons/fa';
 import { supabase, signOutUser, isSafeHttpsUrl, consumeGoogleIdTokenFromHash } from '../services/supabaseClient';
 import { ProgressService } from '../services/progressService';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
 import AuthModal from './AuthModal';
 import ProgressModal from './ProgressModal';
 import { getComponentChrome, getGithubRepoLabel } from '../utils/pageDictionary';
 
 interface UserMenuProps {
   onNavigate?: (section: string) => void;
-  initialUser?: any;
+  initialUser?: User | Record<string, any> | null;
 }
 
 export const UserMenu: React.FC<UserMenuProps> = ({ onNavigate, initialUser = null }) => {
   const { currentLanguage, baseLanguage } = useLanguage();
+  const authContext = useAuth();
   const chrome = getComponentChrome(baseLanguage);
   const githubRepoLabel = getGithubRepoLabel(baseLanguage);
-  const [currentUser, setCurrentUser] = useState<any>(initialUser);
+  const [standaloneUser, setStandaloneUser] = useState<any>(initialUser);
   const [menuOpen, setMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [progressModalOpen, setProgressModalOpen] = useState(false);
@@ -24,35 +27,42 @@ export const UserMenu: React.FC<UserMenuProps> = ({ onNavigate, initialUser = nu
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!supabase) return;
+  const currentUser = authContext && authContext.user !== null ? authContext.user : standaloneUser;
 
-    // Exchange any direct Google OIDC ID token in the URL hash before checking the session
+  // Fallback subscription only when UserMenu is rendered standalone outside AuthProvider (e.g. unit tests)
+  useEffect(() => {
+    if (authContext || !supabase) return;
+    let active = true;
+
     (typeof consumeGoogleIdTokenFromHash === 'function'
       ? consumeGoogleIdTokenFromHash()
       : Promise.resolve()
-    ).finally(() => {
-      supabase!.auth.getUser().then(({ data: { user } }) => {
-        setCurrentUser(user);
-        if (user) {
-          ProgressService.syncGuestDataToCloud(currentLanguage);
-        }
+    )
+      .catch(() => {})
+      .finally(() => {
+        supabase!.auth.getUser().then(({ data: { user } }) => {
+          if (!active) return;
+          setStandaloneUser(user);
+          if (user) {
+            ProgressService.syncAllGuestDataToCloud();
+          }
+        }).catch(() => {});
       });
-    });
 
-    // Subscribe to auth state changes (login, logout, token refresh)
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!active) return;
       const user = session?.user ?? null;
-      setCurrentUser(user);
+      setStandaloneUser(user);
       if (user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) {
-        ProgressService.syncGuestDataToCloud(currentLanguage);
+        ProgressService.syncAllGuestDataToCloud();
       }
     });
 
     return () => {
+      active = false;
       subscription.unsubscribe();
     };
-  }, [currentLanguage]);
+  }, [authContext]);
 
   // Close dropdown on click outside or Escape, and move initial focus when opened
   useEffect(() => {
@@ -103,8 +113,12 @@ export const UserMenu: React.FC<UserMenuProps> = ({ onNavigate, initialUser = nu
   const handleSignOut = async (e: React.MouseEvent) => {
     e.stopPropagation();
     setMenuOpen(false);
-    await signOutUser();
-    setCurrentUser(null);
+    if (authContext) {
+      await authContext.signOut();
+    } else {
+      await signOutUser();
+    }
+    setStandaloneUser(null);
   };
 
   const resolveActiveProvider = (user: any): 'azure' | 'github' | 'google' | 'email' | 'account' => {

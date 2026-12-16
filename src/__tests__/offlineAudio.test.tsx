@@ -550,4 +550,54 @@ describe('Offline Audio Service, Manifests, Airplane Mode Playback & PWA Install
     fireEvent.pointerEnter(screen.getByRole('button', { name: 'Pronounce "Haus"' }));
     expect(mockCaches.open).not.toHaveBeenCalled();
   });
+
+  it('rejects path traversal, unknown folders, and unsupported languages in manifestEntryToAudioUrl', () => {
+    expect(() => manifestEntryToAudioUrl('es', '../ru/words/casa.mp3')).toThrow();
+    expect(() => manifestEntryToAudioUrl('es', 'words/../../etc/passwd.mp3')).toThrow();
+    expect(() => manifestEntryToAudioUrl('es', 'evil/casa.mp3')).toThrow();
+    expect(() => manifestEntryToAudioUrl('es', '\\words\\casa.mp3')).toThrow();
+    expect(() => manifestEntryToAudioUrl('es', 'words/\\casa.mp3')).toThrow();
+    expect(() => manifestEntryToAudioUrl('es', 'words/not-audio.html')).toThrow();
+    expect(() => manifestEntryToAudioUrl('__proto__' as SupportedLanguageId, 'words/casa.mp3')).toThrow();
+
+    // Legacy apostrophe-escaped filenames present in existing en/fr/ja/ko packs remain safely URL-encoded
+    expect(manifestEntryToAudioUrl('en', 'phrases/eight_o\\.mp3')).toBe('/audio/en/phrases/eight_o%5C.mp3');
+  });
+
+  it('refuses to cache text/html SPA fallback responses and falls back cleanly on tampered binary pack sizes', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/audio/pt/manifest.json') {
+        return new Response(
+          JSON.stringify({
+            lang: 'pt',
+            fileCount: 1,
+            totalBytes: 999999999, // oversized > MAX_PACK_BYTES
+            packFile: 'offline-pack.bin',
+            files: ['words/casa.mp3'],
+            sizes: [999999999],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (url === '/audio/pt/words/casa.mp3') {
+        // Simulate poisoned HTML fallback response
+        return new Response('<!doctype html><html><body>SPA</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
+      }
+      return new Response(new Uint8Array([0xff, 0xfb]), {
+        status: 200,
+        headers: { 'Content-Type': 'audio/mpeg' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await downloadOfflineLanguages(['pt']);
+    expect(result.downloaded).toEqual([]);
+    expect(result.failedFiles).toBe(1);
+    const audioCache = mockCaches.stores.get(OFFLINE_AUDIO_CACHE_NAME)!;
+    expect(audioCache.entries.has('/audio/pt/words/casa.mp3')).toBe(false);
+  });
 });

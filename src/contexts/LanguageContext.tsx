@@ -37,24 +37,23 @@ interface LanguageContextType {
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
-// Active languages available on the platform
-export const ALL_PLATFORM_LANGUAGES = [
-  { id: 'ru', name: 'Russian', nativeName: 'Русский', flag: '🇷🇺', available: true },
-  { id: 'en', name: 'English', nativeName: 'English', flag: '🇬🇧', available: true },
-  { id: 'es', name: 'Spanish', nativeName: 'Español', flag: '🇪🇸', available: true },
-  { id: 'fr', name: 'French', nativeName: 'Français', flag: '🇫🇷', available: true },
-  { id: 'pt', name: 'Portuguese', nativeName: 'Português', flag: '🇧🇷', available: true },
-  { id: 'de', name: 'German', nativeName: 'Deutsch', flag: '🇩🇪', available: true },
-  { id: 'id', name: 'Indonesian', nativeName: 'Bahasa Indonesia', flag: '🇮🇩', available: true },
-  { id: 'tr', name: 'Turkish', nativeName: 'Türkçe', flag: '🇹🇷', available: true },
-  { id: 'zh', name: 'Mandarin Chinese', nativeName: '中文', flag: '🇨🇳', available: true },
-  { id: 'hi', name: 'Hindi', nativeName: 'हिन्दी', flag: '🇮🇳', available: true },
-  { id: 'ar', name: 'Arabic', nativeName: 'العربية', flag: '🇸🇦', available: true },
-  { id: 'bn', name: 'Bengali', nativeName: 'বাংলা', flag: '🇧🇩', available: true },
-  { id: 'ur', name: 'Urdu', nativeName: 'اردو', flag: '🇵🇰', available: true },
-  { id: 'ko', name: 'Korean', nativeName: '한국어', flag: '🇰🇷', available: true },
-  { id: 'ja', name: 'Japanese', nativeName: '日本語', flag: '🇯🇵', available: true },
+import { getQueryBaseLanguage } from '../utils/appRouting';
+
+const PLATFORM_LANGUAGE_ORDER: SupportedLanguageId[] = [
+  'ru', 'en', 'es', 'fr', 'pt', 'de', 'id', 'tr', 'zh', 'hi', 'ar', 'bn', 'ur', 'ko', 'ja',
 ];
+
+// Active languages available on the platform (derived from SUPPORTED_LANGUAGES single source of truth)
+export const ALL_PLATFORM_LANGUAGES = PLATFORM_LANGUAGE_ORDER.map((id) => {
+  const meta = SUPPORTED_LANGUAGES[id];
+  return {
+    id: meta.id,
+    name: meta.name,
+    nativeName: meta.nativeName,
+    flag: meta.flag,
+    available: true,
+  };
+});
 
 const SUPPORTED_LANGUAGE_LIST = Object.values(SUPPORTED_LANGUAGES);
 const isRtlLanguage = (langId: SupportedLanguageId): boolean => langId === 'ar' || langId === 'ur';
@@ -74,15 +73,17 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
       if (typeof window === 'undefined') return;
       const pathParts = window.location.pathname.toLowerCase().split('/').filter(Boolean);
       const hasUrlLang = pathParts.some(p => Boolean(resolveLanguageSegment(p)));
-      if (!hasUrlLang) return;
+      const queryBase = getQueryBaseLanguage(window.location.search);
+      if (!hasUrlLang && !queryBase) return;
 
       const pair = detectInitialLanguagePair();
       const prev = pairRef.current;
-      const nextTarget = pair.targetLanguage;
+      const nextTarget = hasUrlLang ? pair.targetLanguage : prev.targetLanguage;
+      const requestedBase = queryBase || prev.baseLanguage;
       const nextBase: SupportedLanguageId =
-        nextTarget === prev.baseLanguage
+        nextTarget === requestedBase
           ? (prev.targetLanguage !== nextTarget ? prev.targetLanguage : pair.baseLanguage)
-          : prev.baseLanguage;
+          : requestedBase;
 
       if (nextBase !== prev.baseLanguage || nextTarget !== prev.targetLanguage) {
         pairRef.current = { baseLanguage: nextBase, targetLanguage: nextTarget };
@@ -175,7 +176,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   // Set target language (the language being learned)
   const setTargetLanguage = useCallback((langId: SupportedLanguageId) => {
-    if (!(langId in SUPPORTED_LANGUAGES)) return;
+    if (!isSupportedLanguageId(langId)) return;
     const prev = pairRef.current;
     if (prev.targetLanguage === langId && prev.baseLanguage !== langId) return;
     const nextBase: SupportedLanguageId =
@@ -190,7 +191,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   // Set base language (user's native language)
   const setBaseLanguage = useCallback((langId: SupportedLanguageId) => {
-    if (!(langId in SUPPORTED_LANGUAGES)) return;
+    if (!isSupportedLanguageId(langId)) return;
     const prev = pairRef.current;
     const nextTarget: SupportedLanguageId =
       langId === prev.targetLanguage

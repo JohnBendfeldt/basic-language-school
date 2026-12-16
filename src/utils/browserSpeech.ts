@@ -230,39 +230,37 @@ const getAudioFileForText = async (text: string): Promise<string | null> => {
 };
 
 /**
- * Speaks the text using browser speech synthesis
- * Falls back to local audio files only if no Russian voice is available
+ * Speaks the text using browser speech synthesis for any of the 15 supported languages.
+ * Falls back to legacy Russian /audio/index.json ONLY when speaking Russian without a Russian OS voice.
  */
 export const speakText = async (
   text: string, 
-  lang = 'ru-RU',
+  lang = 'en-US',
   onEnd?: () => void,
   onError?: (error: Error) => void,
   rate = 1.0
 ): Promise<void> => {
   try {
-    // Check if a Russian voice is available in the browser
-    const hasRussianVoice = isRussianVoiceAvailable();
-    
-    if (hasRussianVoice) {
-      // If Russian voice is available, use browser's speech synthesis
+    const normalizedLang = (lang || 'en-US').toLowerCase().trim();
+    const isRussianRequest = normalizedLang.startsWith('ru');
+
+    if (!isRussianRequest || isRussianVoiceAvailable()) {
       playWithBrowserTTS(text, lang, onEnd, onError, rate);
       return;
     }
-    
-    // If no Russian voice is available, try to use a local audio file
+
+    // Legacy Russian fallback when OS lacks a Russian TTS voice
     const audioFilePath = await getAudioFileForText(text);
     
     if (audioFilePath) {
-      // Use audio element with local file
       const audio = new Audio(audioFilePath);
+      audio.playbackRate = rate;
       
       audio.onended = () => {
         if (onEnd) onEnd();
       };
       
       audio.onerror = () => {
-        // If local audio fails, fall back to browser TTS as last resort
         playWithBrowserTTS(text, lang, onEnd, onError, rate);
       };
       
@@ -270,7 +268,6 @@ export const speakText = async (
       return;
     }
     
-    // If no audio file available either, use browser TTS as last resort
     playWithBrowserTTS(text, lang, onEnd, onError, rate);
   } catch (error) {
     console.error('Speech error:', error);

@@ -24,8 +24,10 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
     expect(netlifyToml).toContain('X-Frame-Options = "DENY"');
     expect(netlifyToml).toContain('X-Content-Type-Options = "nosniff"');
     expect(netlifyToml).toContain('Cross-Origin-Opener-Policy = "same-origin-allow-popups"');
+    expect(netlifyToml).toContain('Cross-Origin-Resource-Policy = "same-origin"');
+    expect(netlifyToml).toContain('Cross-Origin-Resource-Policy = "cross-origin"');
     expect(netlifyToml).toContain('Referrer-Policy = "strict-origin-when-cross-origin"');
-    expect(netlifyToml).toContain('Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"');
+    expect(netlifyToml).toContain('Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"');
 
     const cspMatch = netlifyToml.match(/Content-Security-Policy\s*=\s*"([^"]+)"/);
     expect(cspMatch).not.toBeNull();
@@ -36,6 +38,7 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
     expect(csp).toContain("worker-src 'self'");
     expect(csp).toContain("manifest-src 'self'");
     expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("frame-src 'none'");
     expect(csp).toContain("base-uri 'self'");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain('https://auth.basiclanguage.school');
@@ -44,10 +47,20 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
     const scriptSrc = csp.split(';').find((d) => d.trim().startsWith('script-src')) || '';
     expect(scriptSrc).not.toContain("'unsafe-inline'");
     expect(scriptSrc).not.toContain("'unsafe-eval'");
+
+    const connectSrc = csp.split(';').find((d) => d.trim().startsWith('connect-src')) || '';
+    expect(connectSrc).not.toContain('accounts.google.com');
+    expect(connectSrc).not.toContain('login.microsoftonline.com');
+    expect(connectSrc).not.toContain('github.com');
   });
 
   it('ensures no HTML entry points contain executable inline <script> blocks that would violate strict CSP', () => {
-    const htmlFiles = ['index.html', 'public/privacy/index.html', 'public/terms/index.html'];
+    const htmlFiles = [
+      'index.html',
+      'public/privacy/index.html',
+      'public/terms/index.html',
+      'public/voice-test.html',
+    ];
     for (const relPath of htmlFiles) {
       const fullPath = path.join(ROOT_DIR, relPath);
       expect(fs.existsSync(fullPath)).toBe(true);
@@ -65,8 +78,9 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
     }
   });
 
-  it('enforces Row Level Security, anon privilege revocation, and CHECK constraints across all 3 tables in docs/schema.sql', () => {
+  it('enforces Row Level Security, PUBLIC/anon privilege revocation, and CHECK constraints across all 3 tables in docs/schema.sql', () => {
     for (const table of ['profiles', 'quiz_sessions', 'word_progress']) {
+      expect(schemaSql).toContain(`REVOKE ALL ON public.${table} FROM PUBLIC, authenticated;`);
       expect(schemaSql).toContain(`REVOKE ALL ON public.${table} FROM anon;`);
       expect(schemaSql).toContain(`ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY;`);
     }
@@ -76,11 +90,15 @@ describe('Security Headers, CSP, HTML Script-Injection & PostgreSQL RLS Regressi
     expect(schemaSql).toContain('WITH CHECK (auth.uid() = user_id)');
     expect(schemaSql).toContain('CHECK (score >= 0 AND score <= total_questions)');
     expect(schemaSql).toContain('CHECK (mastery_level BETWEEN 0 AND 5)');
+    expect(schemaSql).toContain('CHECK (times_correct BETWEEN 0 AND 1000000)');
+    expect(schemaSql).toContain("language_id ~ '^[a-z]{2,5}$'");
   });
 
-  it('validates isSafeHttpsUrl against HTTP, javascript:, data:, and malformed URLs', () => {
+  it('validates isSafeHttpsUrl against HTTP, javascript:, data:, credentialed, control-char, and malformed URLs', () => {
     expect(isSafeHttpsUrl('https://auth.basiclanguage.school')).toBe(true);
     expect(isSafeHttpsUrl('http://insecure.example.com')).toBe(false);
+    expect(isSafeHttpsUrl('https://user:pass@auth.basiclanguage.school')).toBe(false);
+    expect(isSafeHttpsUrl('https://auth.basiclanguage.school/\nfoo')).toBe(false);
     expect(isSafeHttpsUrl('javascript:alert(1)')).toBe(false);
     expect(isSafeHttpsUrl('data:image/svg+xml,<svg/>')).toBe(false);
     expect(isSafeHttpsUrl('not a url')).toBe(false);

@@ -11,8 +11,14 @@ import {
 import { useLanguage } from '../contexts/LanguageContext';
 import { SUPPORTED_LANGUAGES } from '../data/languages';
 import { SupportedLanguageId } from '../data/languages/types';
+import {
+  HUB_LANGUAGE_ORDER,
+  LANGUAGE_REGION_MAP,
+  LanguageRegion,
+  REGION_ORDER,
+} from '../data/languages/regions';
+import { getHubCopy } from '../data/hubTranslations';
 import { FlagIcon } from './FlagIcon';
-import { LANGUAGE_REGION_MAP, LanguageRegion } from './LanguageSwitcher';
 import { getLocalizedLanguageName, getLocalizedRegionName } from '../utils/pageDictionary';
 import { getStandaloneSiteInfo } from '../utils/seoRouting';
 
@@ -22,34 +28,6 @@ interface LanguageHubProps {
     section?: 'alphabet' | 'grammar' | 'phrases' | 'quiz'
   ) => void;
 }
-
-const HUB_LANGUAGE_ORDER: SupportedLanguageId[] = [
-  'es',
-  'fr',
-  'de',
-  'ru',
-  'en',
-  'pt',
-  'ja',
-  'ko',
-  'zh',
-  'ar',
-  'hi',
-  'tr',
-  'id',
-  'bn',
-  'ur',
-];
-
-const REGION_ORDER: LanguageRegion[] = [
-  'all',
-  'romance',
-  'germanic',
-  'slavic-eurasian',
-  'east-asian',
-  'south-asian',
-  'middle-eastern',
-];
 
 const LANGUAGE_HIGHLIGHTS: Record<SupportedLanguageId, string> = {
   es: '27 letters (incl. ñ) · Verb conjugations · Studio neural audio',
@@ -74,6 +52,8 @@ const isRtlScript = (langId: SupportedLanguageId): boolean => langId === 'ar' ||
 export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) => {
   const { baseLanguage, setBaseLanguage, ui } = useLanguage();
   const [selectedRegion, setSelectedRegion] = useState<LanguageRegion>('all');
+  const hubCopy = getHubCopy(baseLanguage);
+  const englishPassageLang = baseLanguage !== 'en' ? 'en' : undefined;
 
   const visibleLanguages = HUB_LANGUAGE_ORDER.filter(
     (langId) => selectedRegion === 'all' || LANGUAGE_REGION_MAP[langId] === selectedRegion
@@ -94,18 +74,18 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
       <section className="language-hub-hero" aria-labelledby="language-hub-title">
         <div className="hub-hero-badge">
           <FaGlobe aria-hidden="true" />
-          <span>15 Languages · 210 Bidirectional Pairs · 100% Free &amp; Ad-Free</span>
+          <span>{hubCopy.heroBadge}</span>
         </div>
         <h2 id="language-hub-title" className="language-hub-title">
-          Choose a language to start learning
+          {hubCopy.heroTitle}
         </h2>
         <p className="language-hub-subtitle">
-          Interactive alphabets, grammar flashcards, essential phrases, numbers, and spaced-repetition quizzes with native studio neural audio — online or offline.
+          {hubCopy.heroSubtitle}
         </p>
 
         <div className="hub-base-lang-bar">
           <label htmlFor="hub-base-language-select" className="hub-base-lang-label">
-            I speak:
+            {hubCopy.iSpeakLabel}
           </label>
           <div className="hub-base-lang-select-wrap">
             <FlagIcon lang={baseLanguage} size={20} />
@@ -114,7 +94,7 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
               className="hub-base-lang-select"
               value={baseLanguage}
               onChange={(e) => setBaseLanguage(e.target.value as SupportedLanguageId)}
-              aria-label="Select your native language"
+              aria-label={hubCopy.iSpeakAria}
             >
               {HUB_LANGUAGE_ORDER.map((langId) => {
                 const meta = SUPPORTED_LANGUAGES[langId];
@@ -137,7 +117,7 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
       <div
         className="hub-region-filters"
         role="group"
-        aria-label="Filter languages by region"
+        aria-label={hubCopy.filterRegionAria}
       >
         {REGION_ORDER.map((region) => {
           const isActive = selectedRegion === region;
@@ -159,16 +139,17 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
         })}
       </div>
 
-      <section aria-label="15 language courses" className="language-hub-grid">
+      <section aria-label={hubCopy.coursesGridAria} className="language-hub-grid">
         {visibleLanguages.map((lang) => {
           const localizedName = getLocalizedLanguageName(lang.id, baseLanguage, lang.name);
           const standalone = getStandaloneSiteInfo(lang.id);
           const showNative = localizedName.toLowerCase() !== lang.nativeName.toLowerCase();
+          const isNativeSelection = lang.id === baseLanguage;
 
           return (
             <article
               key={lang.id}
-              className="hub-language-card"
+              className={`hub-language-card ${isNativeSelection ? 'is-native-lang' : ''}`}
               data-lang-card={lang.id}
             >
               <a
@@ -181,7 +162,12 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
                     <FlagIcon lang={lang.id} size={34} />
                   </span>
                   <div className="hub-card-titles">
-                    <h3 className="hub-card-name">{localizedName}</h3>
+                    <div className="hub-card-title-row">
+                      <h3 className="hub-card-name">{localizedName}</h3>
+                      {isNativeSelection && (
+                        <span className="hub-native-pill">{hubCopy.yourLanguageBadge}</span>
+                      )}
+                    </div>
                     {showNative && (
                       <span
                         className="hub-card-native"
@@ -193,10 +179,16 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
                     )}
                   </div>
                 </div>
-                <p className="hub-card-desc">{LANGUAGE_HIGHLIGHTS[lang.id]}</p>
+                <p
+                  className="hub-card-desc"
+                  lang={englishPassageLang}
+                  dir={englishPassageLang ? 'ltr' : undefined}
+                >
+                  {LANGUAGE_HIGHLIGHTS[lang.id]}
+                </p>
                 <span className="hub-card-cta">
-                  <span>Start {localizedName}</span>
-                  <FaArrowRight aria-hidden="true" />
+                  <span>{hubCopy.startCourse(localizedName)}</span>
+                  <FaArrowRight className="hub-cta-arrow" aria-hidden="true" />
                 </span>
               </a>
 
@@ -233,12 +225,14 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
 
               {standalone && (
                 <div className="hub-card-standalone">
-                  <span>Standalone app:</span>{' '}
+                  <span>{hubCopy.standaloneAppLabel}</span>{' '}
                   <a
                     href={`${standalone.origin}/`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="hub-standalone-link"
+                    lang={englishPassageLang}
+                    dir={englishPassageLang ? 'ltr' : undefined}
                   >
                     {standalone.label}
                     <FaExternalLinkAlt aria-hidden="true" className="hub-external-icon" />
@@ -253,31 +247,29 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
       <section className="hub-highlights-section" aria-label="Platform features">
         <div className="hub-highlight-card">
           <FaHeadphones className="hub-highlight-icon" aria-hidden="true" />
-          <h3>Studio Neural Audio</h3>
-          <p>Native pronunciation for every letter, phrase, and word — downloadable for offline study.</p>
+          <h3>{hubCopy.features.audioTitle}</h3>
+          <p>{hubCopy.features.audioDesc}</p>
         </div>
         <div className="hub-highlight-card">
           <FaGlobe className="hub-highlight-icon" aria-hidden="true" />
-          <h3>210 Language Pairs</h3>
-          <p>Learn any of the 15 languages from your own native language without needing English first.</p>
+          <h3>{hubCopy.features.pairsTitle}</h3>
+          <p>{hubCopy.features.pairsDesc}</p>
         </div>
         <div className="hub-highlight-card">
           <FaKeyboard className="hub-highlight-icon" aria-hidden="true" />
-          <h3>Phonetic Keyboards</h3>
-          <p>Type Cyrillic, Arabic, Hindi, Bengali, Urdu, Hangul, Kana, and Pinyin effortlessly.</p>
+          <h3>{hubCopy.features.keyboardsTitle}</h3>
+          <p>{hubCopy.features.keyboardsDesc}</p>
         </div>
         <div className="hub-highlight-card">
           <FaShieldAlt className="hub-highlight-icon" aria-hidden="true" />
-          <h3>Free &amp; Privacy-First</h3>
-          <p>No ads, no paywalls, and no account required — with optional cross-device progress sync.</p>
+          <h3>{hubCopy.features.privacyTitle}</h3>
+          <p>{hubCopy.features.privacyDesc}</p>
         </div>
       </section>
 
       <section className="hub-guide-note" aria-label="Course structure">
         <FaBookOpen className="hub-guide-icon" aria-hidden="true" />
-        <p>
-          Every course includes interactive alphabet &amp; script charts, grammar flashcards, everyday phrases, numbers &amp; time, high-frequency vocabulary, and adaptive spaced-repetition quizzes.
-        </p>
+        <p>{hubCopy.guideNote}</p>
       </section>
     </div>
   );

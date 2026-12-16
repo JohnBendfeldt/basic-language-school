@@ -14,25 +14,9 @@ interface LanguageSwitcherProps {
 
 type PairTab = 'target' | 'base';
 
-export type LanguageRegion = 'all' | 'romance' | 'germanic' | 'slavic-eurasian' | 'east-asian' | 'south-asian' | 'middle-eastern';
-
-export const LANGUAGE_REGION_MAP: Record<string, LanguageRegion> = {
-  es: 'romance',
-  fr: 'romance',
-  pt: 'romance',
-  en: 'germanic',
-  de: 'germanic',
-  ru: 'slavic-eurasian',
-  tr: 'slavic-eurasian',
-  id: 'slavic-eurasian',
-  ja: 'east-asian',
-  ko: 'east-asian',
-  zh: 'east-asian',
-  hi: 'south-asian',
-  bn: 'south-asian',
-  ur: 'south-asian',
-  ar: 'middle-eastern',
-};
+import { LANGUAGE_REGION_MAP, LanguageRegion } from '../data/languages/regions';
+export { LANGUAGE_REGION_MAP };
+export type { LanguageRegion };
 
 const HIGH_AFFINITY_CORRIDORS: Record<string, SupportedLanguageId[]> = {
   en: ['es', 'ar', 'hi', 'zh', 'fr', 'ja', 'ko', 'de', 'ru', 'pt', 'tr', 'id', 'bn', 'ur'],
@@ -511,7 +495,11 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ onLanguageCh
               >
                 {availableLanguages
                   .filter(l => l.available)
-                  .filter(l => selectedRegion === 'all' || LANGUAGE_REGION_MAP[l.id] === selectedRegion)
+                  .filter(l =>
+                    selectedRegion === 'all' ||
+                    (Object.prototype.hasOwnProperty.call(LANGUAGE_REGION_MAP, l.id) &&
+                      LANGUAGE_REGION_MAP[l.id as SupportedLanguageId] === selectedRegion)
+                  )
                   .map(lang => {
                     const isSelected = activeTab === 'target' 
                       ? lang.id === targetLanguage 

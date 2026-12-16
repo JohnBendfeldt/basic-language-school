@@ -17,12 +17,14 @@ interface AlphabetProps {
   data: AlphabetItem[];
   initialSubTab?: 'alphabet' | 'grammar' | 'about';
   grammarInitialTab?: 'flashcards' | 'gender' | 'verbs' | 'descriptions';
+  onSubTabChange?: (tab: 'alphabet' | 'grammar' | 'about') => void;
 }
 
 const Alphabet: React.FC<AlphabetProps> = ({
   data,
   initialSubTab = 'alphabet',
-  grammarInitialTab = 'flashcards'
+  grammarInitialTab = 'flashcards',
+  onSubTabChange,
 }) => {
   const { currentLanguage, baseLanguage, currentMeta, ui } = useLanguage();
   const [activeView, setActiveView] = useState<'alphabet' | 'grammar' | 'about'>(initialSubTab);
@@ -33,6 +35,11 @@ const Alphabet: React.FC<AlphabetProps> = ({
       setActiveView(initialSubTab);
     }
   }, [initialSubTab]);
+
+  const selectSubView = (view: 'alphabet' | 'grammar' | 'about') => {
+    setActiveView(view);
+    onSubTabChange?.(view);
+  };
 
   const displayItems = React.useMemo(() => {
     if (currentLanguage !== 'zh' || zhFilter === 'all') return data;
@@ -66,6 +73,12 @@ const Alphabet: React.FC<AlphabetProps> = ({
   } else if (currentLanguage === 'ar') {
     defaultEnTitle = 'Arabic Alphabet & Sounds (الحروف العربية)';
     defaultEnSubtitle = '28 Arabic letters with pronunciation guides, example words, and native studio audio';
+  } else if (currentLanguage === 'bn') {
+    defaultEnTitle = 'Bengali Script & Sounds (বাংলা বর্ণমালা)';
+    defaultEnSubtitle = `${data.length} Bengali letters with pronunciation guides, example words, and native studio audio`;
+  } else if (currentLanguage === 'ur') {
+    defaultEnTitle = 'Urdu Nastaliq Alphabet & Sounds (اردو حروفِ تہجی)';
+    defaultEnSubtitle = `${data.length} Urdu letters with pronunciation guides, example words, and native studio audio`;
   }
 
   const headerTitle = baseLanguage === 'en' ? defaultEnTitle : pageContent.title;
@@ -296,7 +309,7 @@ const Alphabet: React.FC<AlphabetProps> = ({
   const hasSwitchedViewRef = React.useRef<boolean>(false);
 
   React.useEffect(() => {
-    if (typeof document === 'undefined') return;
+    if (typeof document === 'undefined' || onSubTabChange) return;
     const appTitle = currentMeta.appName || 'Basic Language School';
     if (activeView === 'alphabet') {
       if (!hasSwitchedViewRef.current) {
@@ -317,7 +330,7 @@ const Alphabet: React.FC<AlphabetProps> = ({
       hasSwitchedViewRef.current = true;
       document.title = `${aboutTabLabel} — ${appTitle}`;
     }
-  }, [activeView, currentMeta.appName, currentMeta.name, grammarMainLabel, aboutTabLabel, headerTitle]);
+  }, [activeView, onSubTabChange, currentMeta.appName, currentMeta.name, grammarMainLabel, aboutTabLabel, headerTitle]);
 
   const subViews: Array<'alphabet' | 'grammar' | 'about'> = ['alphabet', 'grammar', 'about'];
   const handleSegmentedKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -330,7 +343,7 @@ const Alphabet: React.FC<AlphabetProps> = ({
     else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + subViews.length) % subViews.length;
     else if (e.key === 'Home') nextIdx = 0;
     else if (e.key === 'End') nextIdx = subViews.length - 1;
-    setActiveView(subViews[nextIdx]);
+    selectSubView(subViews[nextIdx]);
     tabs[nextIdx]?.focus();
   };
 
@@ -350,7 +363,7 @@ const Alphabet: React.FC<AlphabetProps> = ({
           tabIndex={activeView === 'alphabet' ? 0 : -1}
           aria-label={alphabetTabLabel}
           className={`segmented-tab-btn ${activeView === 'alphabet' ? 'active' : ''}`}
-          onClick={() => setActiveView('alphabet')}
+          onClick={() => selectSubView('alphabet')}
         >
           <span className="tab-icon" aria-hidden="true">🔤</span>
           <span className="tab-label-text">
@@ -365,7 +378,7 @@ const Alphabet: React.FC<AlphabetProps> = ({
           tabIndex={activeView === 'grammar' ? 0 : -1}
           aria-label={grammarTabLabel}
           className={`segmented-tab-btn ${activeView === 'grammar' ? 'active' : ''}`}
-          onClick={() => setActiveView('grammar')}
+          onClick={() => selectSubView('grammar')}
         >
           <span className="tab-icon" aria-hidden="true">📖</span>
           <span className="tab-label-text">
@@ -380,7 +393,7 @@ const Alphabet: React.FC<AlphabetProps> = ({
           tabIndex={activeView === 'about' ? 0 : -1}
           aria-label={aboutTabLabel}
           className={`segmented-tab-btn ${activeView === 'about' ? 'active' : ''}`}
-          onClick={() => setActiveView('about')}
+          onClick={() => selectSubView('about')}
         >
           <span className="tab-icon" aria-hidden="true">🌏</span>
           <span className="tab-label-text">
@@ -407,7 +420,7 @@ const Alphabet: React.FC<AlphabetProps> = ({
             <button
               type="button"
               className="chinese-about-teaser"
-              onClick={() => setActiveView('about')}
+              onClick={() => selectSubView('about')}
               aria-label={`Learn about the history of Chinese writing and Pinyin — ${zhFilterLabels.teaser} ${zhFilterLabels.readStory}`}
             >
               <div className="teaser-content">

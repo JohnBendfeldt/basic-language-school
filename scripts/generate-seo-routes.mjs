@@ -105,9 +105,14 @@ export function buildRouteJsonLd(baseJsonLd, route) {
   } else if (route.langId && route.langName && route.section) {
     const standalone = SEO_ROUTING.standaloneCanonical[route.langId];
     const courseId = `${BASE_URL}/learn/${route.langId}#course`;
+    const isSelfCanonical = canonicalUrl.startsWith(`${BASE_URL}/`);
     const courseUrl = standalone
       ? `${standalone.origin}/`
       : `${BASE_URL}/learn/${route.langId}/alphabet`;
+    // Keep BreadcrumbList within basiclanguage.school for self-canonical hub routes (e.g. /learn/ru/grammar)
+    const breadcrumbCourseUrl = isSelfCanonical
+      ? `${BASE_URL}/learn/${route.langId}/alphabet`
+      : courseUrl;
     const inLanguage = route.langId === 'en' ? 'en' : ['en', route.langId];
     const sectionLabel = SECTION_LABELS[route.section] || route.section;
 
@@ -138,7 +143,7 @@ export function buildRouteJsonLd(baseJsonLd, route) {
             '@type': 'ListItem',
             position: 2,
             name: `Basic ${route.langName}`,
-            item: courseUrl,
+            item: breadcrumbCourseUrl,
           },
           {
             '@type': 'ListItem',
@@ -210,6 +215,9 @@ export function generateSeoRoutes() {
         { href: '/learn/de/alphabet', label: 'Learn German' },
         { href: '/learn/ru/alphabet', label: 'Learn Russian' },
         { href: '/learn/ja/alphabet', label: 'Learn Japanese' },
+        { href: 'https://basicenglish.school/', label: 'Basic English Standalone App' },
+        { href: 'https://basicfrench.org/', label: 'Basic French Standalone App' },
+        { href: 'https://basicrussian.org/', label: 'Basic Russian Standalone App' },
         { href: '/privacy', label: 'Privacy Policy' },
         { href: '/terms', label: 'Terms of Service' },
       ],
@@ -268,8 +276,14 @@ export function generateSeoRoutes() {
     }
   }
 
+  const resolvedDistDir = path.resolve(DIST_DIR);
+
   for (const route of routes) {
     const canonicalUrl = getRouteCanonicalUrl(route);
+    if (!canonicalUrl.startsWith('https://')) {
+      throw new Error(`Invalid canonical URL for route ${route.path}: ${canonicalUrl}`);
+    }
+    const escapedCanonical = escapeHtml(canonicalUrl);
     const escapedTitle = escapeHtml(route.title);
     const escapedDesc = escapeHtml(route.description);
 
@@ -285,11 +299,11 @@ export function generateSeoRoutes() {
       )
       .replace(
         /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
-        () => `<link rel="canonical" href="${canonicalUrl}" />`
+        () => `<link rel="canonical" href="${escapedCanonical}" />`
       )
       .replace(
         /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
-        () => `<meta property="og:url" content="${canonicalUrl}" />`
+        () => `<meta property="og:url" content="${escapedCanonical}" />`
       )
       .replace(
         /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
@@ -322,14 +336,21 @@ ${navItemsHtml}
 
     if (baseJsonLd) {
       const routeJsonLd = buildRouteJsonLd(baseJsonLd, route);
-      const serializedLd = JSON.stringify(routeJsonLd, null, 2).replace(/</g, '\\u003c');
+      const serializedLd = JSON.stringify(routeJsonLd, null, 2)
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
       html = html.replace(
         /<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/i,
         () => `<script type="application/ld+json">\n${serializedLd}\n    </script>`
       );
     }
 
-    const outFile = path.join(DIST_DIR, `${route.path.replace(/^\/+/, '')}.html`);
+    const outFile = path.resolve(resolvedDistDir, `${route.path.replace(/^\/+/, '')}.html`);
+    if (!outFile.startsWith(resolvedDistDir + path.sep)) {
+      throw new Error(`Unsafe static SEO output path: ${outFile}`);
+    }
     fs.mkdirSync(path.dirname(outFile), { recursive: true });
     fs.writeFileSync(outFile, html, 'utf-8');
   }

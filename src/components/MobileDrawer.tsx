@@ -18,6 +18,8 @@ import {
   FaGithub
 } from 'react-icons/fa';
 import { useLanguage, SpeechSpeed } from '../contexts/LanguageContext';
+import { useAuth } from '../contexts/AuthContext';
+import { getHubCopy } from '../data/hubTranslations';
 import { SupportedLanguageId } from '../data/languages/types';
 import { FlagIcon } from './FlagIcon';
 import AuthModal from './AuthModal';
@@ -33,7 +35,7 @@ interface MobileDrawerProps {
   onLanguageChange?: (langId: SupportedLanguageId) => void;
   onOpenSearch?: () => void;
   onOpenOfflineAudio?: () => void;
-  installPrompt?: any;
+  installPrompt?: unknown;
   onInstallClick?: () => void;
 }
 
@@ -215,10 +217,13 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
     ui
   } = useLanguage();
 
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const authContext = useAuth();
+  const [standaloneUser, setStandaloneUser] = useState<any>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [progressModalOpen, setProgressModalOpen] = useState(false);
   const drawerRef = useRef<HTMLElement>(null);
+
+  const currentUser = authContext ? authContext.user : standaloneUser;
 
   useModalAccessibility({
     isOpen,
@@ -226,30 +231,34 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
     modalRef: drawerRef,
   });
 
-  // Sync Supabase user only when needed and guard against unmounted updates
+  // Fallback subscription only when MobileDrawer is rendered standalone outside AuthProvider
   useEffect(() => {
-    if (!supabase || !isOpen) return;
+    if (authContext || !supabase || !isOpen) return;
     let active = true;
 
     supabase.auth.getUser().then(({ data: { user } }) => {
-      if (active) setCurrentUser(user);
+      if (active) setStandaloneUser(user);
     }).catch(() => {});
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (active) setCurrentUser(session?.user ?? null);
+      if (active) setStandaloneUser(session?.user ?? null);
     });
 
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, [isOpen]);
+  }, [authContext, isOpen]);
 
   if (!isOpen && !authModalOpen && !progressModalOpen) return null;
 
   const handleSignOut = async () => {
-    await signOutUser();
-    setCurrentUser(null);
+    if (authContext) {
+      await authContext.signOut();
+    } else {
+      await signOutUser();
+    }
+    setStandaloneUser(null);
   };
 
   const handleOpenProgress = () => {
@@ -264,6 +273,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
 
   const chrome = getComponentChrome(baseLanguage);
   const drawerCopy = DRAWER_COPY[baseLanguage] || DRAWER_COPY.en;
+  const hubCopy = getHubCopy(baseLanguage);
   const localizedAppName = getLocalizedAppName(targetLanguage, baseLanguage, targetMeta.appName || 'Language School');
   const localizedBaseName = getLocalizedLanguageName(baseLanguage, baseLanguage, baseMeta.name);
   const localizedTargetName = getLocalizedLanguageName(targetLanguage, baseLanguage, targetMeta.name);
@@ -308,6 +318,28 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
           </div>
 
           <div className="mobile-drawer-scrollable">
+            {/* Return to 15-Language Hub */}
+            <button
+              type="button"
+              className="drawer-card drawer-hub-card"
+              data-testid="drawer-hub-btn"
+              onClick={() => {
+                onClose();
+                onNavigate('home');
+              }}
+            >
+              <div className="drawer-action-content">
+                <div className="drawer-action-icon hub-icon" aria-hidden="true">
+                  <FaGlobe aria-hidden="true" />
+                </div>
+                <div className="drawer-action-text">
+                  <h3>{hubCopy.allLanguagesLabel}</h3>
+                  <p>{hubCopy.allLanguagesSubtitle}</p>
+                </div>
+              </div>
+              <span className="drawer-action-arrow" aria-hidden="true">›</span>
+            </button>
+
             {/* Quick Search Action */}
             {onOpenSearch && (
               <button
@@ -476,7 +508,7 @@ export const MobileDrawer: React.FC<MobileDrawerProps> = ({
             </div>
 
             {/* Section 5: PWA Install App (if available) */}
-            {installPrompt && (
+            {Boolean(installPrompt) && (
               <button
                 type="button"
                 className="drawer-card drawer-install-card"

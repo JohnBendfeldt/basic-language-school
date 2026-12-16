@@ -1,6 +1,7 @@
 import { SupportedLanguageId } from '../data/languages/types';
 import { isSupportedLanguageId } from '../data/languages';
 import { resolveLanguageSegment } from './seoRouting';
+import { getQueryBaseLanguage } from './appRouting';
 
 export interface LanguagePair {
   targetLanguage: SupportedLanguageId; // Language the user is learning
@@ -21,8 +22,9 @@ export const detectDeviceLanguage = (): SupportedLanguageId => {
   if (navigator.language) {
     locales.push(navigator.language);
   }
-  if ((navigator as any).userLanguage) {
-    locales.push((navigator as any).userLanguage);
+  const legacyUserLang = (navigator as Navigator & { userLanguage?: string }).userLanguage;
+  if (legacyUserLang) {
+    locales.push(legacyUserLang);
   }
 
   for (const rawLoc of locales) {
@@ -41,8 +43,8 @@ export const detectDeviceLanguage = (): SupportedLanguageId => {
 
 /**
  * Determine the initial language pair based on:
- * 1. Saved localStorage preferences
- * 2. URL path (e.g. /learn/es, /learn/fr, /ru, /russian, /english)
+ * 1. URL query (`?from=<lang>` / `?native=<lang>`) and URL path (e.g. /learn/es, /russian)
+ * 2. Saved localStorage preferences
  * 3. Detected device/browser language
  *
  * Rule: Native language and Target language cannot be the same.
@@ -54,10 +56,11 @@ export const detectInitialLanguagePair = (): LanguagePair => {
 
   let targetLanguage: SupportedLanguageId | undefined;
   let hasUrlTarget = false;
+  let queryBase: SupportedLanguageId | undefined;
   let baseLanguage: SupportedLanguageId = 'en';
   let savedTarget: SupportedLanguageId | undefined;
 
-  // 1. Check URL path for explicit target language (highest precedence)
+  // 1. Check URL path for explicit target language & query param for explicit native language
   if (typeof window !== 'undefined') {
     const pathParts = window.location.pathname.toLowerCase().split('/').filter(Boolean);
     for (const part of pathParts) {
@@ -68,13 +71,16 @@ export const detectInitialLanguagePair = (): LanguagePair => {
         break;
       }
     }
+    queryBase = getQueryBaseLanguage(window.location.search);
   }
 
   // 2. Check localStorage saved preferences
   if (typeof window !== 'undefined') {
     try {
       const savedBase = localStorage.getItem('basic_language_base_lang');
-      if (isSupportedLanguageId(savedBase)) {
+      if (queryBase) {
+        baseLanguage = queryBase;
+      } else if (isSupportedLanguageId(savedBase)) {
         baseLanguage = savedBase;
       } else {
         baseLanguage = deviceLang;
@@ -91,15 +97,17 @@ export const detectInitialLanguagePair = (): LanguagePair => {
         targetLanguage = savedTarget;
       }
     } catch {
-      // ignore
+      if (queryBase) {
+        baseLanguage = queryBase;
+      }
     }
   } else {
-    baseLanguage = deviceLang;
+    baseLanguage = queryBase || deviceLang;
   }
 
   // 3. Fallback based on device locale if not set from URL or localStorage
   if (!targetLanguage) {
-    targetLanguage = deviceLang === 'en' ? 'ru' : 'en';
+    targetLanguage = baseLanguage === 'en' ? 'ru' : 'en';
   }
 
   // 4. Ensure target and base are not identical

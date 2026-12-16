@@ -374,5 +374,75 @@ describe('ProgressService.syncGuestDataToCloud', () => {
     sb.client = { auth: { getUser: () => Promise.reject(new Error('offline')) }, from: vi.fn() };
     await expect(ProgressService.syncGuestDataToCloud('es')).resolves.toBeUndefined();
   });
+
+  it('filters Supabase queries by language_id in getUserStats and getMasteredWordIds', async () => {
+    const { chains } = signedIn({
+      quiz_sessions: { data: [] },
+      word_progress: { data: [] },
+    });
+
+    await ProgressService.getUserStats('es');
+    expect(chains.quiz_sessions[0].eq).toHaveBeenCalledWith('language_id', 'es');
+    expect(chains.word_progress[0].eq).toHaveBeenCalledWith('language_id', 'es');
+
+    await ProgressService.getMasteredWordIds('fr');
+    expect(chains.word_progress[1].eq).toHaveBeenCalledWith('language_id', 'fr');
+  });
+
+  it('batches cloud fetches in getMultiLanguageMastery instead of issuing per-language queries', async () => {
+    const { from } = signedIn({
+      quiz_sessions: {
+        data: [
+          { language_id: 'es', percentage: 80, score: 8, total_questions: 10 },
+          { language_id: 'es', percentage: 100, score: 10, total_questions: 10 },
+          { language_id: 'fr', percentage: 60, score: 6, total_questions: 10 },
+        ],
+      },
+      word_progress: {
+        data: [
+          { language_id: 'es', word_id: 'w1', mastery_level: MASTERY_THRESHOLD },
+          { language_id: 'es', word_id: 'w2', mastery_level: 1 },
+          { language_id: 'fr', word_id: 'w1', mastery_level: MASTERY_THRESHOLD },
+        ],
+      },
+    });
+
+    const overview = await ProgressService.getMultiLanguageMastery([
+      { id: 'es', totalItems: 4 },
+      { id: 'fr', totalItems: 2 },
+      { id: 'de', totalItems: 10 },
+      { id: 'ja', totalItems: 10 },
+    ]);
+
+    // Exactly 2 Supabase table queries total (1 quiz_sessions + 1 word_progress), NOT 8
+    expect(from).toHaveBeenCalledTimes(2);
+    expect(overview.es).toEqual({
+      wordsMastered: 1,
+      totalItems: 4,
+      percentMastered: 25,
+      quizzesCompleted: 2,
+      averageScore: 90,
+    });
+    expect(overview.fr.percentMastered).toBe(50);
+    expect(overview.de.quizzesCompleted).toBe(0);
+  });
+
+  it('syncAllGuestDataToCloud uploads guest progress across all languages that have local data', async () => {
+    localStorage.setItem(
+      'es_word_progress',
+      JSON.stringify({ w1: { wordId: 'w1', category: 'words', prompt: 'casa', answer: 'house', timesCorrect: 1, timesIncorrect: 0, lastTestedAt: '2025-06-01T00:00:00Z', masteryLevel: 1 } })
+    );
+    localStorage.setItem(
+      'fr_word_progress',
+      JSON.stringify({ w2: { wordId: 'w2', category: 'words', prompt: 'maison', answer: 'house', timesCorrect: 2, timesIncorrect: 0, lastTestedAt: '2025-06-01T00:00:00Z', masteryLevel: 2 } })
+    );
+    const { chains } = signedIn({});
+
+    await ProgressService.syncAllGuestDataToCloud();
+
+    expect(chains.word_progress).toHaveLength(2);
+    expect(localStorage.getItem('es_word_progress')).toBeNull();
+    expect(localStorage.getItem('fr_word_progress')).toBeNull();
+  });
 });
 

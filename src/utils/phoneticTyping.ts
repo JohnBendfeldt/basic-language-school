@@ -723,25 +723,26 @@ export const stripPinyinTones = (input: string): string =>
  */
 export const transliterateForLanguage = (text: string, lang: SupportedLanguageId): string => {
   if (!text) return text;
+  const bounded = text.length > MAX_PHONETIC_INPUT_LEN ? text.slice(0, MAX_PHONETIC_INPUT_LEN) : text;
   switch (lang) {
     case 'ru':
-      return transliterate(text);
+      return transliterate(bounded);
     case 'ja':
-      return transliterateJapanese(text);
+      return transliterateJapanese(bounded);
     case 'ko':
-      return transliterateKorean(text);
+      return transliterateKorean(bounded);
     case 'ar':
-      return transliterateArabic(text);
+      return transliterateArabic(bounded);
     case 'ur':
-      return transliterateUrdu(text);
+      return transliterateUrdu(bounded);
     case 'hi':
-      return transliterateHindi(text);
+      return transliterateHindi(bounded);
     case 'bn':
-      return transliterateBengali(text);
+      return transliterateBengali(bounded);
     case 'zh':
-      return convertNumericPinyin(text);
+      return convertNumericPinyin(bounded);
     default:
-      return text;
+      return bounded;
   }
 };
 
@@ -1120,13 +1121,15 @@ export const convertLastLatinWordOnSpace = (
   }
 
   if (lang === 'ru') {
-    const mixedRuMatch = withoutTrailingSpaces.match(/^(.*?)([\u0400-\u04FFa-zA-Z0-9'":`-]+)$/);
+    const mixedRuMatch = withoutTrailingSpaces.match(/[\u0400-\u04FFa-zA-Z0-9'":`-]+$/);
     if (
       mixedRuMatch &&
-      /[\u0400-\u04FF]/.test(mixedRuMatch[2]) &&
-      /[a-zA-Z'":`]/.test(mixedRuMatch[2])
+      mixedRuMatch.index !== undefined &&
+      /[\u0400-\u04FF]/.test(mixedRuMatch[0]) &&
+      /[a-zA-Z'":`]/.test(mixedRuMatch[0])
     ) {
-      const [, mixedPrefix, mixedToken] = mixedRuMatch;
+      const mixedPrefix = withoutTrailingSpaces.slice(0, mixedRuMatch.index);
+      const mixedToken = mixedRuMatch[0];
       const convertedMixed = transliterate(mixedToken);
       if (convertedMixed && convertedMixed !== mixedToken) {
         return {
@@ -1137,11 +1140,12 @@ export const convertLastLatinWordOnSpace = (
     }
   }
 
-  const lastWordMatch = withoutTrailingSpaces.match(/^(.*?)([a-zA-Z0-9'":`-]+)$/);
-  if (!lastWordMatch) {
+  const lastWordMatch = withoutTrailingSpaces.match(/[a-zA-Z0-9'":`-]+$/);
+  if (!lastWordMatch || lastWordMatch.index === undefined) {
     return { converted: inputWithSpace, didConvert: false };
   }
-  const [, prefix, rawWord] = lastWordMatch;
+  const prefix = withoutTrailingSpaces.slice(0, lastWordMatch.index);
+  const rawWord = lastWordMatch[0];
   if (/^\d+$/.test(rawWord)) {
     return { converted: inputWithSpace, didConvert: false };
   }

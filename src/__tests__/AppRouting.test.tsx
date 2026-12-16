@@ -77,10 +77,10 @@ describe('App routing - navigation updates the URL', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/terms'));
   });
 
-  it('keeps /learn/<lang>/<section> URLs when already under /learn', async () => {
+  it('routes global legal links to clean root URLs even when navigated from under /learn', async () => {
     await mountAt('/learn/ru/alphabet');
     fireEvent.click(screen.getByRole('link', { name: /terms of service/i }));
-    await waitFor(() => expect(window.location.pathname).toBe('/learn/ru/terms'));
+    await waitFor(() => expect(window.location.pathname).toBe('/terms'));
   });
 
   it('does not push a duplicate history entry for the current path', async () => {
@@ -91,10 +91,10 @@ describe('App routing - navigation updates the URL', () => {
     spy.mockRestore();
   });
 
-  it('clicking the logo returns to the alphabet and scrolls to top', async () => {
+  it('clicking the logo returns to the canonical course alphabet route and scrolls to top', async () => {
     await mountAt('/quiz');
     fireEvent.click(screen.getByRole('heading', { level: 1 }));
-    await waitFor(() => expect(window.location.pathname).toBe('/alphabet'));
+    await waitFor(() => expect(window.location.pathname).toBe('/learn/ru/alphabet'));
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
   });
 
@@ -303,11 +303,11 @@ describe('App - search result selection', () => {
     });
     fireEvent.click(card);
 
-    // Modal closes and we land on the grammar view inside the alphabet section
+    // Modal closes and we land on the grammar view with its canonical URL
     await waitFor(() => expect(document.querySelector('.search-modal-overlay')).toBeNull());
     await waitFor(() => expect(screen.getByTestId('grammar-component')).toBeInTheDocument());
     expect(container.querySelector('.quiz-section')).toBeNull();
-    expect(window.location.pathname).toBe('/learn/de/alphabet');
+    expect(window.location.pathname).toBe('/learn/de/grammar');
   });
 
   it('jumps to the matching section for a non-grammar result', async () => {
@@ -325,4 +325,61 @@ describe('App - search result selection', () => {
     expect(container.querySelector('.alphabet-section')).toBeNull();
   });
 });
+
+describe('App - 15-language connectivity & ecosystem linking', () => {
+  it('honors ?from=<lang> bidirectional pair deep links on initial mount', async () => {
+    await mountAt('/learn/ja/alphabet?from=es');
+    expect(document.documentElement.lang).toBe('es');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/japonés/i);
+  });
+
+  it('synchronizes Alphabet <-> Grammar sub-tabs with the URL', async () => {
+    await mountAt('/learn/de/alphabet', { base: 'en', target: 'de' });
+    fireEvent.click(screen.getByRole('tab', { name: /Grammar/i }));
+    await waitFor(() => expect(window.location.pathname).toBe('/learn/de/grammar'));
+
+    fireEvent.click(screen.getByRole('tab', { name: /Alphabet/i }));
+    await waitFor(() => expect(window.location.pathname).toBe('/learn/de/alphabet'));
+  });
+
+  it('lets mobile users return to the 15-Language Hub from MobileDrawer', async () => {
+    const { container } = await mountAt('/learn/fr/phrases', { base: 'en', target: 'fr' });
+    fireEvent.click(screen.getByRole('button', { name: /open settings and menu/i }));
+    const hubBtn = screen.getByTestId('drawer-hub-btn');
+    fireEvent.click(hubBtn);
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/');
+      expect(container.querySelector('.language-hub-section')).not.toBeNull();
+    });
+  });
+
+  it('localizes the 15-Language Hub and badges the learner native language card', async () => {
+    const { container } = await mountAt('/', { base: 'es', target: 'en' });
+    expect(container.textContent).toContain('Tu idioma');
+    const esCard = container.querySelector('[data-lang-card="es"]');
+    expect(esCard?.textContent).toContain('Tu idioma');
+  });
+
+  it('shows standalone companion links on en/fr/ru courses and omits them on hub-only courses', async () => {
+    const enView = await mountAt('/learn/en/alphabet', { base: 'es', target: 'en' });
+    const enLink = enView.container.querySelector('.course-standalone-companion a');
+    expect(enLink?.getAttribute('href')).toBe('https://basicenglish.school/alphabet');
+    enView.unmount();
+
+    const frView = await mountAt('/learn/fr/alphabet', { base: 'en', target: 'fr' });
+    const frLink = frView.container.querySelector('.course-standalone-companion a');
+    expect(frLink?.getAttribute('href')).toBe('https://basicfrench.org/alphabet');
+    frView.unmount();
+
+    const ruView = await mountAt('/learn/ru/alphabet', { base: 'en', target: 'ru' });
+    const ruLink = ruView.container.querySelector('.course-standalone-companion a');
+    expect(ruLink?.getAttribute('href')).toBe('https://basicrussian.org/alphabet');
+    ruView.unmount();
+
+    const esView = await mountAt('/learn/es/alphabet', { base: 'en', target: 'es' });
+    expect(esView.container.querySelector('.course-standalone-companion')).toBeNull();
+    esView.unmount();
+  });
+});
+
 

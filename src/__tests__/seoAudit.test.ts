@@ -131,6 +131,19 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
     expect(getRouteCanonicalUrl({ path: '/french', langId: 'fr', section: 'alphabet', isLanguageEntry: true })).toBe('https://basicfrench.org/');
     expect(getRouteCanonicalUrl({ path: '/learn/fr/quiz', langId: 'fr', section: 'quiz' })).toBe('https://basicfrench.org/quiz');
     expect(getRouteCanonicalUrl({ path: '/spanish', langId: 'es', section: 'alphabet', isLanguageEntry: true })).toBe(`${BASE_URL}/learn/es/alphabet`);
+
+    // Hub-exclusive grammar route keeps all BreadcrumbList items on basiclanguage.school
+    const ruGrammarLd = buildRouteJsonLd(baseJsonLd, {
+      path: '/learn/ru/grammar',
+      langId: 'ru',
+      langName: 'Russian',
+      section: 'grammar',
+      title: 'Russian Grammar & Flashcards | Basic Language School',
+      description: 'Interactive Russian grammar lessons and flashcards.',
+    });
+    const ruGrammarBreadcrumb = ruGrammarLd['@graph'].find((n: { '@type': string }) => n['@type'] === 'BreadcrumbList');
+    expect(ruGrammarBreadcrumb.itemListElement[1].item).toBe(`${BASE_URL}/learn/ru/alphabet`);
+    expect(ruGrammarBreadcrumb.itemListElement[2].item).toBe(`${BASE_URL}/learn/ru/grammar`);
   });
 
   it('never references non-existent public assets in index.html or manifest.json and keeps og-image optimized', () => {
