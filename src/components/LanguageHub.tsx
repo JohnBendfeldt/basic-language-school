@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   FaArrowRight,
   FaBookOpen,
@@ -7,6 +7,7 @@ import {
   FaHeadphones,
   FaKeyboard,
   FaShieldAlt,
+  FaTimes,
 } from 'react-icons/fa';
 import { useLanguage } from '../contexts/LanguageContext';
 import { SUPPORTED_LANGUAGES } from '../data/languages';
@@ -18,42 +19,42 @@ import {
   REGION_ORDER,
 } from '../data/languages/regions';
 import { getHubCopy } from '../data/hubTranslations';
+import { getLocalizedCourseHighlight, getNativePickerCopy } from '../data/hubLanguageHighlights';
 import { FlagIcon } from './FlagIcon';
 import { getLocalizedLanguageName, getLocalizedRegionName } from '../utils/pageDictionary';
 import { getStandaloneSiteInfo } from '../utils/seoRouting';
+import { useModalAccessibility } from '../hooks/useModalAccessibility';
+
+type HubTargetSection = 'alphabet' | 'grammar' | 'phrases' | 'quiz';
 
 interface LanguageHubProps {
   onSelectLanguage: (
     langId: SupportedLanguageId,
-    section?: 'alphabet' | 'grammar' | 'phrases' | 'quiz'
+    section?: HubTargetSection,
+    baseLangOverride?: SupportedLanguageId
   ) => void;
 }
-
-const LANGUAGE_HIGHLIGHTS: Record<SupportedLanguageId, string> = {
-  es: '27 letters (incl. ñ) · Verb conjugations · Studio neural audio',
-  fr: '26 letters & nasal vowels · Accent-forgiving quiz · Studio audio',
-  de: 'Umlauts & ß · Noun genders & cases · Studio neural audio',
-  ru: '33 Cyrillic letters · Phonetic Cyrillic keyboard · Studio audio',
-  en: '26 letters & phonics · Everyday & career vocabulary · Studio audio',
-  pt: 'Brazilian Portuguese · Diacritics & contractions · Studio audio',
-  ja: 'Hiragana & Katakana · Phonetic kana typing · Studio neural audio',
-  ko: 'Hangul consonants & vowels · Block builder · Studio neural audio',
-  zh: 'Pinyin & 4 tones · Hanzi flashcards · Studio neural audio',
-  ar: '28 Arabic letters (RTL) · Phonetic Arabic keyboard · Studio audio',
-  hi: 'Devanagari script · Phonetic Hindi keyboard · Studio neural audio',
-  tr: '29 letters & vowel harmony · Everyday phrases · Studio neural audio',
-  id: 'Bahasa Indonesia · Clean phonetics & grammar · Studio neural audio',
-  bn: 'Bengali script · Phonetic Bengali keyboard · Studio neural audio',
-  ur: 'Urdu Nastaliq script (RTL) · Phonetic keyboard · Studio audio',
-};
 
 const isRtlScript = (langId: SupportedLanguageId): boolean => langId === 'ar' || langId === 'ur';
 
 export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) => {
   const { baseLanguage, setBaseLanguage, ui } = useLanguage();
   const [selectedRegion, setSelectedRegion] = useState<LanguageRegion>('all');
+  const [pendingNativeCourse, setPendingNativeCourse] = useState<{
+    langId: SupportedLanguageId;
+    section: HubTargetSection;
+  } | null>(null);
+  const nativeModalRef = useRef<HTMLDivElement>(null);
+
   const hubCopy = getHubCopy(baseLanguage);
+  const nativePickerCopy = getNativePickerCopy(baseLanguage);
   const englishPassageLang = baseLanguage !== 'en' ? 'en' : undefined;
+
+  useModalAccessibility({
+    isOpen: Boolean(pendingNativeCourse),
+    onClose: () => setPendingNativeCourse(null),
+    modalRef: nativeModalRef,
+  });
 
   const visibleLanguages = HUB_LANGUAGE_ORDER.filter(
     (langId) => selectedRegion === 'all' || LANGUAGE_REGION_MAP[langId] === selectedRegion
@@ -62,12 +63,30 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
   const handleLinkNav = (
     e: React.MouseEvent<HTMLAnchorElement>,
     langId: SupportedLanguageId,
-    section: 'alphabet' | 'grammar' | 'phrases' | 'quiz'
+    section: HubTargetSection
   ) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
+    if (langId === baseLanguage) {
+      setPendingNativeCourse({ langId, section });
+      return;
+    }
     onSelectLanguage(langId, section);
   };
+
+  const handleConfirmNativeBase = (chosenBase: SupportedLanguageId) => {
+    if (!pendingNativeCourse) return;
+    const { langId, section } = pendingNativeCourse;
+    setPendingNativeCourse(null);
+    onSelectLanguage(langId, section, chosenBase);
+  };
+
+  const pendingTargetMeta = pendingNativeCourse ? SUPPORTED_LANGUAGES[pendingNativeCourse.langId] : null;
+  const pendingTargetLocalized = pendingTargetMeta
+    ? getLocalizedLanguageName(pendingTargetMeta.id, baseLanguage, pendingTargetMeta.name)
+    : '';
+  const currentBaseMeta = SUPPORTED_LANGUAGES[baseLanguage];
+  const currentBaseLocalized = getLocalizedLanguageName(baseLanguage, baseLanguage, currentBaseMeta.name);
 
   return (
     <div className="section language-hub-section" data-testid="language-hub">
@@ -145,6 +164,7 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
           const standalone = getStandaloneSiteInfo(lang.id);
           const showNative = localizedName.toLowerCase() !== lang.nativeName.toLowerCase();
           const isNativeSelection = lang.id === baseLanguage;
+          const highlightText = getLocalizedCourseHighlight(lang.id, baseLanguage);
 
           return (
             <article
@@ -179,15 +199,15 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
                     )}
                   </div>
                 </div>
-                <p
-                  className="hub-card-desc"
-                  lang={englishPassageLang}
-                  dir={englishPassageLang ? 'ltr' : undefined}
-                >
-                  {LANGUAGE_HIGHLIGHTS[lang.id]}
+                <p className="hub-card-desc">
+                  {highlightText}
                 </p>
                 <span className="hub-card-cta">
-                  <span>{hubCopy.startCourse(localizedName)}</span>
+                  <span>
+                    {isNativeSelection
+                      ? nativePickerCopy.cardCta(localizedName)
+                      : hubCopy.startCourse(localizedName)}
+                  </span>
                   <FaArrowRight className="hub-cta-arrow" aria-hidden="true" />
                 </span>
               </a>
@@ -243,6 +263,67 @@ export const LanguageHub: React.FC<LanguageHubProps> = ({ onSelectLanguage }) =>
           );
         })}
       </section>
+
+      {pendingNativeCourse && pendingTargetMeta && (
+        <div
+          className="hub-native-modal-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPendingNativeCourse(null);
+          }}
+        >
+          <div
+            ref={nativeModalRef}
+            className="hub-native-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="hub-native-picker-title"
+            aria-describedby="hub-native-picker-desc"
+          >
+            <div className="hub-native-modal-header">
+              <div className="hub-native-modal-title-group">
+                <FlagIcon lang={pendingTargetMeta.id} size={28} />
+                <h3 id="hub-native-picker-title" className="hub-native-modal-title">
+                  {nativePickerCopy.modalTitle(pendingTargetLocalized)}
+                </h3>
+              </div>
+              <button
+                type="button"
+                className="hub-native-modal-close"
+                onClick={() => setPendingNativeCourse(null)}
+                aria-label={nativePickerCopy.closeLabel}
+              >
+                <FaTimes aria-hidden="true" />
+              </button>
+            </div>
+            <p id="hub-native-picker-desc" className="hub-native-modal-desc">
+              {nativePickerCopy.modalDesc(currentBaseLocalized, pendingTargetLocalized)}
+            </p>
+            <div className="hub-native-lang-grid" role="group" aria-label={nativePickerCopy.modalTitle(pendingTargetLocalized)}>
+              {HUB_LANGUAGE_ORDER.filter((id) => id !== pendingNativeCourse.langId).map((candId) => {
+                const cand = SUPPORTED_LANGUAGES[candId];
+                const candLocalized = getLocalizedLanguageName(candId, baseLanguage, cand.name);
+                const showSub = candLocalized.toLowerCase() !== cand.nativeName.toLowerCase();
+                return (
+                  <button
+                    key={candId}
+                    type="button"
+                    className="hub-native-lang-btn"
+                    onClick={() => handleConfirmNativeBase(candId)}
+                  >
+                    <FlagIcon lang={candId} size={22} />
+                    <span className="hub-native-lang-labels">
+                      <span className="hub-native-lang-primary" lang={candId} dir={isRtlScript(candId) ? 'rtl' : undefined}>
+                        {cand.nativeName}
+                      </span>
+                      {showSub && <span className="hub-native-lang-secondary">{candLocalized}</span>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <section className="hub-highlights-section" aria-label="Platform features">
         <div className="hub-highlight-card">

@@ -131,7 +131,7 @@ describe('Quiz Component - Session Goals & Mastery Filtering', () => {
     await waitFor(() => {
       expect(screen.getByText('Quiz Session Complete!')).toBeInTheDocument();
       expect(screen.getByText(/Отлично!/i)).toBeInTheDocument();
-      expect(screen.getByText(/100%/i)).toBeInTheDocument();
+      expect(document.querySelector('.recap-score-percent')).toHaveTextContent('100%');
       expect(screen.getByText(/5 \/ 5 correct/i)).toBeInTheDocument();
       expect(screen.getByText(/Logged as 1 completed quiz in your learning progress/i)).toBeInTheDocument();
     });
@@ -370,23 +370,30 @@ describe('Quiz Component - Session Goals & Mastery Filtering', () => {
     });
   });
 
-  it('renders modality pills (Writing, Listening, All Modes) and displays repeat tip banner', async () => {
+  it('renders all 4 modality pills (Multiple Choice, Writing, Listening, All Modes) with Multiple Choice active by default', async () => {
     await renderSettled(<Quiz data={sampleData} />);
 
     // Check repeat hint banner
     expect(screen.getByText(/Tip: Try repeating words and phrases aloud as you hear them\./i)).toBeInTheDocument();
 
-    // Check modality pills
+    // Check all 4 modality pills
+    const choicePill = screen.getByRole('radio', { name: /Multiple Choice/i });
     const writingPill = screen.getByRole('radio', { name: /Writing/i });
     const listeningPill = screen.getByRole('radio', { name: /Listening/i });
     const allModesPill = screen.getByRole('radio', { name: /All Modes/i });
 
+    expect(choicePill).toBeInTheDocument();
     expect(writingPill).toBeInTheDocument();
     expect(listeningPill).toBeInTheDocument();
     expect(allModesPill).toBeInTheDocument();
 
-    // Default is Writing mode
+    // Default for first-time learners is Multiple Choice
+    expect(choicePill).toHaveClass('active');
+
+    // Switching to Writing updates active state and persists to localStorage
+    fireEvent.click(writingPill);
     expect(writingPill).toHaveClass('active');
+    expect(localStorage.getItem('basic_quiz_mode')).toBe('writing');
   });
 
   it('switches to Listening Ear-Training Mode: renders audio card, hides prompt text, and allows hint toggle', async () => {
@@ -480,6 +487,7 @@ describe('Quiz Component - Session Goals & Mastery Filtering', () => {
   });
 
   it('tracks in-quiz combo streak on consecutive correct answers', async () => {
+    localStorage.setItem('basic_quiz_mode', 'writing');
     await renderSettled(<Quiz data={{
       basicPhrases: [
         { english: 'Hello', russian: 'Привет' },

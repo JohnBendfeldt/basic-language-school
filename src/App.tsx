@@ -100,7 +100,7 @@ const pauseAllMedia = () => {
 };
 
 const AppContent: React.FC = () => {
-  const { currentLanguage, currentMeta, setLanguage, baseLanguage, ui } = useLanguage();
+  const { currentLanguage, currentMeta, setLanguage, setLanguagePair, baseLanguage, ui } = useLanguage();
   const [initialRoute] = useState<ParsedRoute>(() => parseAppPath());
   const [activeSection, setActiveSection] = useState<string>(() => initialRoute.section);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -397,11 +397,14 @@ const AppContent: React.FC = () => {
 
   const handleSelectLanguageFromHub = (
     langId: SupportedLanguageId,
-    section: 'alphabet' | 'grammar' | 'phrases' | 'quiz' = 'alphabet'
+    section: 'alphabet' | 'grammar' | 'phrases' | 'quiz' = 'alphabet',
+    baseLangOverride?: SupportedLanguageId
   ) => {
     pauseAllMedia();
 
-    if (langId !== currentLanguage) {
+    if (baseLangOverride && baseLangOverride !== langId) {
+      setLanguagePair(baseLangOverride, langId);
+    } else if (langId !== currentLanguage) {
       setLanguage(langId);
     }
 

@@ -92,9 +92,14 @@ describe('Quiz settings panel - desktop', () => {
   });
 
   it('stays open after answering a question (only phones auto-collapse)', async () => {
-    const { section, getByRole } = await renderQuiz();
-    fireEvent.change(getByRole('textbox'), { target: { value: 'ah' } });
-    fireEvent.click(getByRole('button', { name: /Check Answer/i }));
+    const { section, container, getByRole } = await renderQuiz();
+    const firstChoice = container.querySelector('.quiz-choice-btn') as HTMLButtonElement | null;
+    if (firstChoice) {
+      fireEvent.click(firstChoice);
+    } else {
+      fireEvent.change(getByRole('textbox'), { target: { value: 'ah' } });
+      fireEvent.click(getByRole('button', { name: /Check Answer/i }));
+    }
     await settle();
     expect(section).not.toHaveClass('settings-collapsed');
   });

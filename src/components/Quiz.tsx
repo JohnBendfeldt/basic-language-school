@@ -38,6 +38,7 @@ import { UIStrings } from '../data/translations';
 import { SupportedLanguageId } from '../data/languages/types';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { splitFirstSentence } from '../utils/splitFirstSentence';
+import { buildMultipleChoiceOptions, QuizChoiceOption } from '../utils/quizChoices';
 
 const TipText: React.FC<{ text: string }> = ({ text }) => {
   const { first, rest } = splitFirstSentence(text);
@@ -88,7 +89,7 @@ export type QuizCategoryFilter =
   | 'colors'
   | 'weather';
 
-export type QuizMode = 'writing' | 'listening' | 'all';
+export type QuizMode = 'choice' | 'writing' | 'listening' | 'all';
 
 export interface QuizCategoryInfo {
   id: QuizCategoryFilter;
@@ -291,26 +292,26 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
     return 'all';
   });
 
-  // Active Vocabulary Level Filter: 'all' | 1 | 2 | 3
+  // Active Vocabulary Level Filter: 'all' | 1 | 2 | 3 (defaults to Level 1 Foundations for beginners)
   const [activeLevel, setActiveLevel] = useState<QuizLevelFilter>(() => {
     const saved = safeGetStorage(`basic_quiz_level_${currentLanguage}`);
     if (saved && ['all', '1', '2', '3'].includes(saved)) {
       return saved === 'all' ? 'all' : (parseInt(saved, 10) as 1 | 2 | 3);
     }
-    return 'all';
+    return 1;
   });
 
   // In-session combo streak tracking
   const [comboStreak, setComboStreak] = useState<number>(0);
   const [maxComboStreak, setMaxComboStreak] = useState<number>(0);
 
-  // Practice Modality Mode: 'writing' | 'listening' | 'all'
+  // Practice Modality Mode: 'choice' | 'writing' | 'listening' | 'all'
   const [quizMode, setQuizMode] = useState<QuizMode>(() => {
     const saved = safeGetStorage(`basic_quiz_mode_${currentLanguage}`) || safeGetStorage('basic_quiz_mode');
-    if (saved && ['writing', 'listening', 'all'].includes(saved)) {
+    if (saved && ['choice', 'writing', 'listening', 'all'].includes(saved)) {
       return saved as QuizMode;
     }
-    return 'writing';
+    return 'choice';
   });
 
   const [showListeningHint, setShowListeningHint] = useState<boolean>(false);
@@ -337,6 +338,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
   // Current question state
   const [currentQuestion, setCurrentQuestion] = useState<any>(null);
   const [userAnswer, setUserAnswer] = useState('');
+  const [selectedChoiceId, setSelectedChoiceId] = useState<string | null>(null);
   const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
   const [isTypoAccepted, setIsTypoAccepted] = useState(false);
   const [typoFeedback, setTypoFeedback] = useState<string | null>(null);
@@ -1029,6 +1031,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
   const getRandomQuestion = useCallback((overrideMastered?: Set<string>, categoryOverride?: QuizCategoryFilter, modeOverride?: QuizMode, levelOverride?: QuizLevelFilter) => {
     setQuestionNonce(prev => prev + 1);
     setUserAnswer('');
+    setSelectedChoiceId(null);
     setIsCorrect(null);
     setIsTypoAccepted(false);
     setTypoFeedback(null);
@@ -1090,7 +1093,12 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
       askedQuestionsRef.current.add(selected.id);
 
       const effectiveMode = modeOverride || quizMode;
-      const isListening = effectiveMode === 'listening' ? true : (effectiveMode === 'writing' ? false : Math.random() < 0.45);
+      const modalityRoll = effectiveMode === 'all' ? Math.random() : 0;
+      const isChoice = effectiveMode === 'choice' ? true : (effectiveMode === 'all' ? modalityRoll < 0.35 : false);
+      const isListening = effectiveMode === 'listening' ? true : (effectiveMode === 'all' ? modalityRoll >= 0.65 : false);
+
+      let nextQuestion: any = null;
+      let choiceCorrectLabel = '';
 
       if (selected.category === 'alphabet') {
         const item = selected.item as AlphabetItem;
@@ -1121,7 +1129,8 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
           const softVariants = baseLanguage === 'en'
             ? 'soft sign/soft/мягкий знак/мягкий/ь'
             : 'мягкий знак/мягкий/软音符号/軟音記号/연음부호/signo suave/signe mou/weiches zeichen/ь';
-          setCurrentQuestion({
+          choiceCorrectLabel = baseLanguage === 'ru' ? 'мягкий знак' : 'soft sign';
+          nextQuestion = {
             type: 'alphabet',
             prompt: character,
             answer: softVariants,
@@ -1132,12 +1141,13 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
             isListeningMode: isListening,
             id: selected.id,
             wordId: selected.wordId || selected.id
-          });
+          };
         } else if (isHardSign(character)) {
           const hardVariants = baseLanguage === 'en'
             ? 'hard sign/hard/твёрдый знак/твердый знак/твёрдый/твердый/ъ'
             : 'твёрдый знак/твердый знак/твёрдый/твердый/硬音符号/硬音記号/경음부호/signo duro/signe dur/hartes zeichen/ъ';
-          setCurrentQuestion({
+          choiceCorrectLabel = baseLanguage === 'ru' ? 'твёрдый знак' : 'hard sign';
+          nextQuestion = {
             type: 'alphabet',
             prompt: character,
             answer: hardVariants,
@@ -1148,10 +1158,11 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
             isListeningMode: isListening,
             id: selected.id,
             wordId: selected.wordId || selected.id
-          });
+          };
         } else {
           const acceptedAnswers = getAlphabetAcceptedAnswers(character, pronunciation, currentLanguage, baseLanguage);
-          setCurrentQuestion({
+          choiceCorrectLabel = pronunciation || acceptedAnswers.find(a => a.toLowerCase() !== character.toLowerCase()) || character;
+          nextQuestion = {
             type: 'alphabet',
             prompt: character,
             answer: acceptedAnswers.join('/'),
@@ -1165,7 +1176,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
             isListeningMode: isListening,
             id: selected.id,
             wordId: selected.wordId || selected.id
-          });
+          };
         }
       } else {
         const item = selected.item as PhraseItem;
@@ -1184,7 +1195,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
           const combinedAnswer = `${cleanTargetAnswer}/${cleanBaseAnswer}`.toLowerCase();
 
           if (isListening) {
-            setCurrentQuestion({
+            nextQuestion = {
               type: selected.category,
               prompt: targetWord,
               answer: combinedAnswer,
@@ -1199,11 +1210,12 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
               isListeningMode: true,
               id: selected.id,
               wordId: selected.wordId || selected.id
-            });
+            };
           } else if (selected.isRussianToEnglish) {
             // Target -> Base (e.g. Prompt is "quince", User can answer "15", "quince", or base language "пятнадцать")
             const promptText = targetWord;
-            setCurrentQuestion({
+            choiceCorrectLabel = `${baseNumWord} (${digit})`;
+            nextQuestion = {
               type: selected.category,
               prompt: promptText,
               answer: cleanBaseAnswer.toLowerCase(),
@@ -1216,11 +1228,12 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
               isListeningMode: false,
               id: selected.id,
               wordId: selected.wordId || selected.id
-            });
+            };
           } else {
             // Base -> Target (e.g. Prompt is "15 (Пятнадцать)", User answers "quince" or "15")
             const promptText = `${digit} (${baseNumWord})`;
-            setCurrentQuestion({
+            choiceCorrectLabel = targetNumWord || targetWord;
+            nextQuestion = {
               type: selected.category,
               prompt: promptText,
               answer: cleanTargetAnswer.toLowerCase(),
@@ -1233,7 +1246,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
               isListeningMode: false,
               id: selected.id,
               wordId: selected.wordId || selected.id
-            });
+            };
           }
         } else {
           // 2. Check if rawMeaning is a descriptive definition (e.g. starts with Noun:, Verb:, or > 25 chars)
@@ -1249,7 +1262,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
             const homograph = lookupHomograph(homographIndex, targetWord);
             const acceptedMeanings = homograph ? homograph.acceptedMeanings.join('/') : baseWord;
             const combinedAnswer = `${targetWord}/${acceptedMeanings}`.toLowerCase();
-            setCurrentQuestion({
+            nextQuestion = {
               type: selected.category,
               prompt: targetWord,
               answer: combinedAnswer,
@@ -1265,11 +1278,12 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
               isListeningMode: true,
               id: selected.id,
               wordId: selected.wordId || selected.id
-            });
+            };
           } else if (isVerboseDefinition && baseLanguage === currentLanguage) {
             // Pedagogical Rule for monolingual practice: Complex definition is the prompt, simplest single word is the answer!
             const promptText = rawMeaning.replace(/^(Noun|Verb):\s*/i, '').trim();
-            setCurrentQuestion({
+            choiceCorrectLabel = targetWord;
+            nextQuestion = {
               type: selected.category,
               prompt: promptText,
               answer: targetWord.toLowerCase(),
@@ -1282,13 +1296,14 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
               isListeningMode: false,
               id: selected.id,
               wordId: selected.wordId || selected.id
-            });
+            };
           } else if (selected.isRussianToEnglish) {
             // Target -> Base: prompt is target word in foreign language, answer must be in learner's base/native language
             const promptText = targetWord;
             const homograph = lookupHomograph(homographIndex, targetWord);
             const cleanAnswer = (homograph ? homograph.acceptedMeanings.join('/') : baseWord).toLowerCase();
-            setCurrentQuestion({
+            choiceCorrectLabel = baseWord;
+            nextQuestion = {
               type: selected.category,
               prompt: promptText,
               answer: cleanAnswer,
@@ -1302,12 +1317,13 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
               isListeningMode: false,
               id: selected.id,
               wordId: selected.wordId || selected.id
-            });
+            };
           } else {
             // Base -> Target: prompt is base word in learner's native tongue, answer must be in target language
             const promptText = baseWord;
             const cleanAnswer = targetWord.toLowerCase();
-            setCurrentQuestion({
+            choiceCorrectLabel = targetWord;
+            nextQuestion = {
               type: selected.category,
               prompt: promptText,
               answer: cleanAnswer,
@@ -1320,13 +1336,35 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
               isListeningMode: false,
               id: selected.id,
               wordId: selected.wordId || selected.id
-            });
+            };
           }
         }
       }
 
+      if (nextQuestion && isChoice && !nextQuestion.isListeningMode) {
+        const choices = buildMultipleChoiceOptions({
+          questionType: nextQuestion.type,
+          prompt: nextQuestion.prompt,
+          answer: nextQuestion.answer,
+          correctDisplayLabel: choiceCorrectLabel || nextQuestion.answer.split('/')[0],
+          isTargetPrompt: Boolean(nextQuestion.isTargetPrompt),
+          currentWordId: nextQuestion.wordId || nextQuestion.id,
+          currentLanguage,
+          baseLanguage,
+          pool: allQuestions,
+          homographIndex,
+          maxChoices: 4,
+        });
+        if (choices.length >= 2) {
+          nextQuestion.isChoiceMode = true;
+          nextQuestion.choices = choices;
+        }
+      }
+
+      setCurrentQuestion(nextQuestion);
+
       setTimeout(() => {
-        if (inputRef.current) {
+        if (!nextQuestion?.isChoiceMode && inputRef.current) {
           inputRef.current.focus({ preventScroll: true });
         }
       }, 100);
@@ -1341,7 +1379,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
         id: 'emergency-hello'
       });
     }
-  }, [data, getAllQuestions, activeCategory, quizMode, masteredWordIds, baseLanguage, currentLanguage, currentMeta.name, homographIndex]);
+  }, [data, getAllQuestions, activeCategory, activeLevel, quizMode, masteredWordIds, baseLanguage, currentLanguage, currentMeta.name, homographIndex, isQuestionMastered]);
 
   const handleNextQuestion = useCallback(() => {
     setSessionIndex(prev => prev + 1);
@@ -1394,6 +1432,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
     setIsSessionComplete(false);
     setShowNext(false);
     setUserAnswer('');
+    setSelectedChoiceId(null);
     setIsCorrect(null);
     setIsTypoAccepted(false);
     setTypoFeedback(null);
@@ -1496,9 +1535,9 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
     };
   }, [isSessionComplete, showNext, sessionAnswered, sessionGoal, handleCompleteSession, handleNextQuestion, startNewQuizSession]);
 
-  // Focus input when new question appears without scrolling/jumping
+  // Focus input when new typing question appears without scrolling/jumping
   useEffect(() => {
-    if (currentQuestion && !showNext && !isSessionComplete && inputRef.current) {
+    if (currentQuestion && !currentQuestion.isChoiceMode && !showNext && !isSessionComplete && inputRef.current) {
       inputRef.current.focus({ preventScroll: true });
     }
   }, [currentQuestion, showNext, isSessionComplete]);
@@ -1863,6 +1902,10 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
       }
     }
 
+    finalizeAnswer(isAnswerCorrect, processedAnswer);
+  };
+
+  const finalizeAnswer = useCallback((isAnswerCorrect: boolean, submittedText: string) => {
     setIsCorrect(isAnswerCorrect);
     setShowNext(true);
     const newSessionAnswered = sessionAnswered + 1;
@@ -1885,7 +1928,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
         {
           prompt: currentQuestion.prompt,
           answer: currentQuestion.answer,
-          userAnswer: processedAnswer,
+          userAnswer: submittedText,
           category: currentQuestion.type,
           targetAudioWord: currentQuestion.targetAudioWord || currentQuestion.russian,
           russian: currentQuestion.russian
@@ -1936,7 +1979,42 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
         }
       }).catch(err => console.warn('Could not record word attempt:', err));
     }
-  };
+  }, [currentQuestion, currentLanguage, sessionAnswered, sessionScore]);
+
+  const handleChoiceSelect = useCallback((option: QuizChoiceOption) => {
+    if (!currentQuestion || showNext || isSessionComplete) return;
+    setSelectedChoiceId(option.id);
+    setUserAnswer(option.label);
+    setSpellingDiff(null);
+    setIsTypoAccepted(false);
+    setTypoFeedback(null);
+    finalizeAnswer(option.isCorrect, option.label);
+  }, [currentQuestion, showNext, isSessionComplete, finalizeAnswer]);
+
+  // Keyboard shortcuts 1-4 for quick selection in Multiple Choice mode
+  useEffect(() => {
+    if (!currentQuestion?.isChoiceMode || showNext || isSessionComplete) return;
+    const choices: QuizChoiceOption[] = currentQuestion.choices || [];
+    if (choices.length < 2) return;
+
+    const handleChoiceNumberKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (!['1', '2', '3', '4'].includes(e.key)) return;
+      if (document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) return;
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl && (targetEl instanceof HTMLInputElement || targetEl instanceof HTMLTextAreaElement || targetEl instanceof HTMLSelectElement)) {
+        return;
+      }
+      const idx = parseInt(e.key, 10) - 1;
+      if (choices[idx]) {
+        e.preventDefault();
+        handleChoiceSelect(choices[idx]);
+      }
+    };
+
+    window.addEventListener('keydown', handleChoiceNumberKey);
+    return () => window.removeEventListener('keydown', handleChoiceNumberKey);
+  }, [currentQuestion, showNext, isSessionComplete, handleChoiceSelect]);
 
   const playSound = (audio: HTMLAudioElement | null, type: string) => {
     if (!audio) return;
@@ -2650,7 +2728,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
           <span className="quiz-settings-summary-text">
             <span aria-hidden="true">{activeCategoryItem.icon}</span> {activeCategoryLabel}
             {' · '}{localizedActiveLevel}
-            {' · '}{quizMode === 'writing' ? ui.writingMode : quizMode === 'listening' ? ui.listeningMode : ui.allModes}
+            {' · '}{quizMode === 'choice' ? ui.choiceMode : quizMode === 'writing' ? ui.writingMode : quizMode === 'listening' ? ui.listeningMode : ui.allModes}
           </span>
           <span className="quiz-settings-summary-end">
             <span aria-hidden="true">⚙</span> {ui.quizSettings}
@@ -2854,6 +2932,17 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
               <button
                 type="button"
                 role="radio"
+                aria-checked={quizMode === 'choice'}
+                className={`mode-segmented-pill ${quizMode === 'choice' ? 'active' : ''}`}
+                onClick={() => handleModeChange('choice')}
+                title="Multiple Choice Mode (Pick from 4 options — great for beginners)"
+              >
+                <span className="mode-icon" aria-hidden="true">✨</span>
+                <span>{ui.choiceMode}</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
                 aria-checked={quizMode === 'writing'}
                 className={`mode-segmented-pill ${quizMode === 'writing' ? 'active' : ''}`}
                 onClick={() => handleModeChange('writing')}
@@ -2879,7 +2968,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
                 aria-checked={quizMode === 'all'}
                 className={`mode-segmented-pill ${quizMode === 'all' ? 'active' : ''}`}
                 onClick={() => handleModeChange('all')}
-                title="All Modes (Alternates writing and listening questions)"
+                title="All Modes (Mixes multiple choice, writing, and listening questions)"
               >
                 <span className="mode-icon" aria-hidden="true">🎯</span>
                 <span>{ui.allModes}</span>
@@ -3019,6 +3108,73 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
             </>
           )}
         </div>
+        {currentQuestion.isChoiceMode && Array.isArray(currentQuestion.choices) && currentQuestion.choices.length >= 2 ? (
+          <div className="quiz-choice-area">
+            <div
+              className="quiz-choices-grid"
+              role="group"
+              aria-labelledby="quiz-question-prompt"
+              data-testid="quiz-choices-grid"
+            >
+              {(currentQuestion.choices as QuizChoiceOption[]).map((option, idx) => {
+                const isSelected = selectedChoiceId === option.id;
+                let stateClass = '';
+                if (showNext) {
+                  if (option.isCorrect) stateClass = 'choice-correct';
+                  else if (isSelected && !option.isCorrect) stateClass = 'choice-incorrect';
+                  else stateClass = 'choice-dimmed';
+                }
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={`quiz-choice-btn ${stateClass}`}
+                    onClick={() => handleChoiceSelect(option)}
+                    disabled={showNext}
+                    aria-pressed={isSelected}
+                  >
+                    <span className="choice-keycap" aria-hidden="true">{idx + 1}</span>
+                    <span
+                      className="choice-label-text"
+                      lang={expectedAnswerLanguage}
+                      dir={expectedDir}
+                    >
+                      {option.label}
+                    </span>
+                    {showNext && option.isCorrect && (
+                      <FaCheckCircle className="choice-state-icon" aria-hidden="true" />
+                    )}
+                    {showNext && isSelected && !option.isCorrect && (
+                      <FaTimesCircle className="choice-state-icon" aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {!showNext && (
+              <p className="quiz-choice-kbd-hint" aria-hidden="true">
+                {({
+                  en: 'Tip: Press 1–4 on your keyboard to pick quickly',
+                  es: 'Consejo: Pulsa 1–4 en tu teclado para responder rápido',
+                  fr: 'Astuce : Appuyez sur 1–4 au clavier pour choisir vite',
+                  de: 'Tipp: Drücke 1–4 auf der Tastatur zur schnellen Auswahl',
+                  ru: 'Совет: Нажмите 1–4 на клавиатуре для быстрого выбора',
+                  pt: 'Dica: Pressione 1–4 no teclado para escolher rápido',
+                  id: 'Tips: Tekan 1–4 di keyboard untuk memilih cepat',
+                  tr: 'İpucu: Hızlı seçmek için klavyede 1–4 tuşlarına basın',
+                  zh: '提示：按键盘数字键 1–4 可快速作答',
+                  ja: 'ヒント：キーボードの 1〜4 で素早く選べます',
+                  ko: '팁: 키보드 1–4 키로 빠르게 선택할 수 있어요',
+                  hi: 'सुझाव: तेज़ी से चुनने के लिए कीबोर्ड पर 1–4 दबाएँ',
+                  ar: 'نصيحة: اضغط 1–4 على لوحة المفاتيح للاختيار السريع',
+                  bn: 'টিপস: দ্রুত বেছে নিতে কীবোর্ডে ১–৪ চাপুন',
+                  ur: 'مشورہ: فوری انتخاب کے لیے کی بورڈ پر 1–4 دبائیں'
+                }[baseLanguage] || 'Tip: Press 1–4 on your keyboard to pick quickly')}
+              </p>
+            )}
+          </div>
+        ) : (
+          <>
         <div className={`input-container ${expectedAnswerLanguage === 'ar' || expectedAnswerLanguage === 'ur' ? 'rtl-input' : ''}`}>
           <input
             ref={inputRef}
@@ -3233,6 +3389,8 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
             </button>
           )}
         </div>
+          </>
+        )}
       </div>
 
       {/* Fluid Duolingo-style Bottom Feedback Sheet */}
@@ -3427,7 +3585,7 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
             </div>
 
             <div className="feedback-action-area">
-              {!isCorrect && (() => {
+              {!isCorrect && !currentQuestion.isChoiceMode && (() => {
                 const localizedOverride = {
                   en: 'I was right', de: 'Ich hatte recht', es: 'Tenía razón', fr: "J'avais raison",
                   ru: 'Я был прав', pt: 'Eu estava certo', id: 'Jawaban saya benar', tr: 'Doğru bildim',

@@ -3,7 +3,7 @@ import { SupportedLanguageId } from './languages/types';
 export interface UIStrings {
   // Navigation tabs
   alphabet: string;
-  grammar?: string;
+  grammar: string;
   alphabetAndGrammar?: string;
   basicPhrases: string;
   commonWords: string;
@@ -59,6 +59,7 @@ export interface UIStrings {
   remainingLabel: string;
   questionOf: string;
   allModes: string;
+  choiceMode: string;
   writingMode: string;
   listeningMode: string;
   repeatHint: string;
@@ -74,6 +75,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
   en: {
     alphabet: 'Alphabet',
     alphabetAndGrammar: 'Alphabet & Grammar',
+    grammar: 'Grammar',
     basicPhrases: 'Phrases & Greetings',
     commonWords: 'Common Words',
     numbersAndTime: 'Numbers & Time',
@@ -128,6 +130,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'remaining',
     questionOf: 'Question',
     allModes: 'All Modes',
+    choiceMode: 'Multiple Choice',
     writingMode: 'Writing',
     listeningMode: 'Listening',
     repeatHint: 'Tip: Try repeating words and phrases aloud as you hear them. Slow the audio down whenever you like.',
@@ -137,6 +140,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
   es: {
     alphabet: 'Alfabeto',
     alphabetAndGrammar: 'Alfabeto y Gramática',
+    grammar: 'Gramática',
     basicPhrases: 'Frases Básicas',
     commonWords: 'Palabras Comunes',
     numbersAndTime: 'Números y Horas',
@@ -191,6 +195,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'restantes',
     questionOf: 'Pregunta',
     allModes: 'Todos los modos',
+    choiceMode: 'Opción múltiple',
     writingMode: 'Escritura',
     listeningMode: 'Escucha',
     repeatHint: 'Consejo: puedes repetir las palabras y frases en voz alta. Ajusta la velocidad cuando quieras.',
@@ -200,6 +205,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
   fr: {
     alphabet: 'Alphabet',
     alphabetAndGrammar: 'Alphabet et Grammaire',
+    grammar: 'Grammaire',
     basicPhrases: 'Phrases de Base',
     commonWords: 'Mots Courants',
     numbersAndTime: 'Nombres et Heure',
@@ -254,6 +260,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'restants',
     questionOf: 'Question',
     allModes: 'Tous les modes',
+    choiceMode: 'Choix multiple',
     writingMode: 'Écriture',
     listeningMode: 'Écoute',
     repeatHint: 'Astuce : vous pouvez répéter les mots à voix haute. Ralentissez l\'audio quand vous le souhaitez.',
@@ -263,6 +270,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
   ru: {
     alphabet: 'Алфавит',
     alphabetAndGrammar: 'Алфавит и грамматика',
+    grammar: 'Грамматика',
     basicPhrases: 'Основные фразы',
     commonWords: 'Популярные слова',
     numbersAndTime: 'Числа и время',
@@ -317,6 +325,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'осталось',
     questionOf: 'Вопрос',
     allModes: 'Все режимы',
+    choiceMode: 'Выбор ответа',
     writingMode: 'Письмо',
     listeningMode: 'Аудирование',
     repeatHint: 'Совет: можно повторять слова вслух. Скорость аудио можно замедлить в любой момент.',
@@ -326,6 +335,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
   pt: {
     alphabet: 'Alfabeto',
     alphabetAndGrammar: 'Alfabeto e Gramática',
+    grammar: 'Gramática',
     basicPhrases: 'Frases Básicas',
     commonWords: 'Palavras Comuns',
     numbersAndTime: 'Números e Horas',
@@ -380,6 +390,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'restantes',
     questionOf: 'Pergunta',
     allModes: 'Todos os modos',
+    choiceMode: 'Múltipla escolha',
     writingMode: 'Escrita',
     listeningMode: 'Audição',
     repeatHint: 'Dica: você pode repetir as palavras em voz alta. Ajuste a velocidade do áudio quando quiser.',
@@ -389,6 +400,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
   de: {
     alphabet: 'Alphabet',
     alphabetAndGrammar: 'Alphabet & Grammatik',
+    grammar: 'Grammatik',
     basicPhrases: 'Wichtige Sätze',
     commonWords: 'Häufige Wörter',
     numbersAndTime: 'Zahlen & Uhrzeit',
@@ -443,6 +455,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'übrig',
     questionOf: 'Frage',
     allModes: 'Alle Modi',
+    choiceMode: 'Auswahl',
     writingMode: 'Schreiben',
     listeningMode: 'Hören',
     repeatHint: 'Tipp: Sprich die Wörter und Sätze laut nach. Das Sprechtempo lässt sich jederzeit anpassen.',
@@ -452,6 +465,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
   id: {
     alphabet: 'Alfabet',
     alphabetAndGrammar: 'Alfabet & Tata Bahasa',
+    grammar: 'Tata Bahasa',
     basicPhrases: 'Frasa Dasar',
     commonWords: 'Kata Umum',
     numbersAndTime: 'Angka & Waktu',
@@ -506,6 +520,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'tersisa',
     questionOf: 'Pertanyaan',
     allModes: 'Semua Mode',
+    choiceMode: 'Pilihan Ganda',
     writingMode: 'Menulis',
     listeningMode: 'Mendengarkan',
     repeatHint: 'Tips: Anda bisa mengucapkan kata-kata dengan lantang. Kurangi kecepatan suara kapan saja.',
@@ -515,6 +530,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
   tr: {
     alphabet: 'Alfabe',
     alphabetAndGrammar: 'Alfabe ve Dil Bilgisi',
+    grammar: 'Dil Bilgisi',
     basicPhrases: 'Temel İfadeler',
     commonWords: 'Yaygın Kelimeler',
     numbersAndTime: 'Sayılar ve Saat',
@@ -569,6 +585,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'kaldı',
     questionOf: 'Soru',
     allModes: 'Tüm Modlar',
+    choiceMode: 'Çoktan Seçmeli',
     writingMode: 'Yazma',
     listeningMode: 'Dinleme',
     repeatHint: 'İpucu: Duyduğunuz kelimeleri sesli tekrarlayabilirsiniz. Hızı istediğiniz zaman yavaşlatabilirsiniz.',
@@ -632,6 +649,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: '남음',
     questionOf: '문제',
     allModes: '모든 모드',
+    choiceMode: '객관식',
     writingMode: '쓰기',
     listeningMode: '듣기',
     repeatHint: '팁: 들은 단어와 문장을 소리 내어 따라 말해 보세요. 원할 때 언제든 오디오 속도를 늦출 수 있습니다.',
@@ -695,6 +713,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: '残り',
     questionOf: '問題',
     allModes: 'すべてのモード',
+    choiceMode: '選択問題',
     writingMode: '筆記',
     listeningMode: 'リスニング',
     repeatHint: 'ヒント：聞こえた単語やフレーズを声に出して繰り返してみましょう。音声速度はいつでも遅くできます。',
@@ -758,6 +777,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: '剩余',
     questionOf: '题目',
     allModes: '所有模式',
+    choiceMode: '选择题',
     writingMode: '拼写',
     listeningMode: '听力',
     repeatHint: '提示：听录音时请大声跟读，可随时减慢语速。',
@@ -821,6 +841,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'शेष',
     questionOf: 'प्रश्न',
     allModes: 'सभी मोड',
+    choiceMode: 'बहुविकल्पीय',
     writingMode: 'लेखन',
     listeningMode: 'श्रवण',
     repeatHint: 'सुझाव: आप शब्दों को ज़ोर से बोलकर अभ्यास कर सकते हैं। गति कभी भी कम कर सकते हैं।',
@@ -884,6 +905,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'المتبقي',
     questionOf: 'سؤال',
     allModes: 'جميع الأوضاع',
+    choiceMode: 'اختيار متعدد',
     writingMode: 'كتابة',
     listeningMode: 'استماع',
     repeatHint: 'نصيحة: كرر العبارات بصوت عالٍ للتدرب على النطق الصحيح. يمكنك إبطاء الصوت في أي وقت.',
@@ -947,6 +969,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'অবশিষ্ট',
     questionOf: 'প্রশ্ন',
     allModes: 'সব মোড',
+    choiceMode: 'বহুনির্বাচনী',
     writingMode: 'লেখা',
     listeningMode: 'শ্রবণ',
     repeatHint: 'টিপস: সঠিক উচ্চারণের জন্য শুনে সাথে সাথে বলুন। যেকোনো সময় অডিও ধীর করতে পারেন।',
@@ -1010,6 +1033,7 @@ export const UI_TRANSLATIONS: Record<SupportedLanguageId, UIStrings> = {
     remainingLabel: 'باقی',
     questionOf: 'سوال',
     allModes: 'تمام طریقے',
+    choiceMode: 'کثیر الانتخاب',
     writingMode: 'تحریر',
     listeningMode: 'سماعت',
     repeatHint: 'مشورہ: درست تلفظ کی مشق کے لیے سن کر باآواز بلند دہرائیں۔ آپ کسی بھی وقت آواز کی رفتار کم کر سکتے ہیں۔',

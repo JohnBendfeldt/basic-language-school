@@ -41,4 +41,33 @@ describe('BottomNavigation - Responsive Tabs & Alphabet & Grammar Label', () => 
     fireEvent.click(alphabetBtn);
     expect(setActiveSection).toHaveBeenCalledWith('alphabet');
   });
+
+  it('uses generic script labels for ko/ja/zh speakers learning English instead of Hangul/Kana/Pinyin', () => {
+    const cases: Array<{ base: string; target: string; expected: string; forbidden: string }> = [
+      { base: 'ko', target: 'en', expected: '문자', forbidden: '한글' },
+      { base: 'ja', target: 'en', expected: '文字', forbidden: 'かな' },
+      { base: 'zh', target: 'en', expected: '字母', forbidden: '拼音' },
+    ];
+
+    for (const c of cases) {
+      localStorage.clear();
+      localStorage.setItem('basic_language_base_lang', c.base);
+      localStorage.setItem('basic_language_target_lang', c.target);
+      window.history.pushState({}, '', `/learn/${c.target}/alphabet`);
+
+      const { unmount, container } = render(
+        <LanguageProvider>
+          <BottomNavigation activeSection="alphabet" setActiveSection={vi.fn()} />
+        </LanguageProvider>
+      );
+
+      const firstLabel = container.querySelector('.bottom-nav-item[data-section="alphabet"] .bottom-nav-label');
+      expect(firstLabel?.textContent).toContain(c.expected);
+      expect(firstLabel?.textContent).not.toContain(c.forbidden);
+      unmount();
+    }
+
+    localStorage.clear();
+    window.history.pushState({}, '', '/');
+  });
 });

@@ -11,7 +11,7 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({
   activeSection, 
   setActiveSection
 }) => {
-  const { ui, baseLanguage } = useLanguage();
+  const { ui, baseLanguage, currentLanguage } = useLanguage();
 
   const getAlphabetGrammarLabel = () => {
     switch (baseLanguage) {
@@ -22,9 +22,9 @@ const BottomNavigation: React.FC<BottomNavigationProps> = ({
       case 'pt': return 'Alfabeto &\nGramática';
       case 'tr': return 'Alfabe &\nDilbilgisi';
       case 'id': return 'Alfabet &\nTata Bahasa';
-      case 'ko': return '한글 &\n문법';
-      case 'ja': return 'かな &\n文法';
-      case 'zh': return '拼音 &\n语法';
+      case 'ko': return currentLanguage === 'ko' ? '한글 &\n문법' : '문자 &\n문법';
+      case 'ja': return currentLanguage === 'ja' ? 'かな &\n文法' : '文字 &\n文法';
+      case 'zh': return currentLanguage === 'zh' ? '拼音 &\n语法' : '字母 &\n语法';
       case 'hi': return 'वर्णमाला &\nव्याकरण';
       case 'ar': return 'الحروف و\nالقواعد';
       case 'bn': return 'বর্ণমালা ও\nব্যাকরণ';
