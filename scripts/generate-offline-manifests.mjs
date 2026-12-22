@@ -10,13 +10,23 @@ const LANGUAGES = [
   'zh', 'ja', 'ko', 'hi', 'ar', 'bn', 'ur'
 ];
 
+const ALLOWED_AUDIO_FOLDERS = new Set([
+  'alphabet',
+  'examples',
+  'phrases',
+  'words',
+  'numbers',
+  'time',
+  'grammar',
+]);
+
 let grandTotalFiles = 0;
 let grandTotalBytes = 0;
 
 for (const lang of LANGUAGES) {
   const langDir = path.join(AUDIO_ROOT, lang);
-  if (!fs.existsSync(langDir)) {
-    console.warn(`Skipping missing audio directory for ${lang}`);
+  if (!fs.existsSync(langDir) || fs.lstatSync(langDir).isSymbolicLink()) {
+    console.warn(`Skipping missing or symlinked audio directory for ${lang}`);
     continue;
   }
 
@@ -25,8 +35,10 @@ for (const lang of LANGUAGES) {
 
   const subdirs = fs.readdirSync(langDir).sort();
   for (const sub of subdirs) {
+    if (!ALLOWED_AUDIO_FOLDERS.has(sub)) continue;
     const subPath = path.join(langDir, sub);
-    if (!fs.statSync(subPath).isDirectory()) continue;
+    const subStat = fs.lstatSync(subPath);
+    if (subStat.isSymbolicLink() || !subStat.isDirectory()) continue;
 
     const rawEntries = fs.readdirSync(subPath);
     // Sort by NFC-normalized relative path so order is 100% deterministic across macOS (NFD) and Linux (NFC)
@@ -40,7 +52,8 @@ for (const lang of LANGUAGES) {
 
     for (const { rawEntry, relPath } of normalizedEntries) {
       const fullPath = path.join(subPath, rawEntry);
-      const stat = fs.statSync(fullPath);
+      const stat = fs.lstatSync(fullPath);
+      if (stat.isSymbolicLink() || !stat.isFile()) continue;
       entriesList.push({ relPath, size: stat.size });
       totalBytes += stat.size;
     }

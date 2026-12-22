@@ -1420,8 +1420,12 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
     const lvl = newLevel !== undefined ? newLevel : activeLevel;
     if (newGoal !== undefined && newGoal !== sessionGoal) {
       setSessionGoal(goal);
-      localStorage.setItem('russian_quiz_goal', goal.toString());
-      localStorage.setItem(`basic_quiz_goal_${currentLanguage}`, goal.toString());
+      try {
+        localStorage.setItem('russian_quiz_goal', goal.toString());
+        localStorage.setItem(`basic_quiz_goal_${currentLanguage}`, goal.toString());
+      } catch {
+        // Ignore storage quota/access errors
+      }
     }
     setSessionIndex(1);
     setSessionScore(0);
@@ -1452,8 +1456,12 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
   const handleCategoryChange = (newCategory: QuizCategoryFilter) => {
     if (newCategory === activeCategory) return;
     setActiveCategory(newCategory);
-    localStorage.setItem('russian_quiz_category', newCategory);
-    localStorage.setItem(`basic_quiz_category_${currentLanguage}`, newCategory);
+    try {
+      localStorage.setItem('russian_quiz_category', newCategory);
+      localStorage.setItem(`basic_quiz_category_${currentLanguage}`, newCategory);
+    } catch {
+      // Ignore storage quota/access errors
+    }
     askedQuestionsRef.current.clear();
     startNewQuizSession(sessionGoal, newCategory, quizMode, activeLevel);
   };
@@ -1461,7 +1469,11 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
   const handleLevelChange = (newLevel: QuizLevelFilter) => {
     if (newLevel === activeLevel) return;
     setActiveLevel(newLevel);
-    localStorage.setItem(`basic_quiz_level_${currentLanguage}`, String(newLevel));
+    try {
+      localStorage.setItem(`basic_quiz_level_${currentLanguage}`, String(newLevel));
+    } catch {
+      // Ignore storage quota/access errors
+    }
     askedQuestionsRef.current.clear();
     startNewQuizSession(sessionGoal, activeCategory, quizMode, newLevel);
   };
@@ -1469,15 +1481,23 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
   const handleModeChange = (newMode: QuizMode) => {
     if (newMode === quizMode) return;
     setQuizMode(newMode);
-    localStorage.setItem('basic_quiz_mode', newMode);
-    localStorage.setItem(`basic_quiz_mode_${currentLanguage}`, newMode);
+    try {
+      localStorage.setItem('basic_quiz_mode', newMode);
+      localStorage.setItem(`basic_quiz_mode_${currentLanguage}`, newMode);
+    } catch {
+      // Ignore storage quota/access errors
+    }
     askedQuestionsRef.current.clear();
     startNewQuizSession(sessionGoal, activeCategory, newMode, activeLevel);
   };
 
   const handleGoalChange = (newGoal: number) => {
     if (newGoal === sessionGoal) return;
-    localStorage.setItem('russian_quiz_goal', newGoal.toString());
+    try {
+      localStorage.setItem('russian_quiz_goal', newGoal.toString());
+    } catch {
+      // Ignore storage quota/access errors
+    }
     setSessionGoal(newGoal);
 
     // If user already reached or exceeded the new goal, finish session right away (debounced)
@@ -2609,7 +2629,11 @@ const Quiz: React.FC<QuizProps> = ({ data }) => {
                     className={`recap-goal-btn ${sessionGoal === count ? 'active' : ''}`}
                     onClick={() => {
                       setSessionGoal(count);
-                      localStorage.setItem('russian_quiz_goal', count.toString());
+                      try {
+                        localStorage.setItem('russian_quiz_goal', count.toString());
+                      } catch {
+                        // Ignore storage quota/access errors
+                      }
                     }}
                     title={`Set next quiz to ${count} questions`}
                   >

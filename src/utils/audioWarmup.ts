@@ -12,6 +12,14 @@
  * 3. Provides shared audio playback with immediate zero-latency execution.
  */
 
+// 48-byte silent 1-sample PCM WAV used to prime HTMLMediaElement via blob: URL (CSP-safe under media-src 'self' blob:)
+const SILENT_WAV_BYTES = new Uint8Array([
+  82, 73, 70, 70, 40, 0, 0, 0, 87, 65, 86, 69,
+  102, 109, 116, 32, 18, 0, 0, 0, 1, 0, 1, 0,
+  68, 172, 0, 0, 136, 88, 1, 0, 2, 0, 16, 0,
+  0, 0, 100, 97, 116, 97, 2, 0, 0, 0, 1, 0,
+]);
+
 let isAudioWarmedUp = false;
 
 export const warmUpAudioContext = (): void => {
@@ -43,17 +51,42 @@ export const warmUpAudioContext = (): void => {
 
     // 3. Primes the HTML5 Audio (HTMLMediaElement) pipeline
     // Chromium and WebKit browsers maintain separate audio graphs for WebAudio and HTMLMediaElement.
-    // Playing a tiny silent 1-sample WAV primes the hardware media sink and decoder thread
-    // so the very first user click on an <audio> element plays with zero startup lag.
-    if (typeof navigator === 'undefined' || !navigator.userAgent.includes('jsdom')) {
+    // Playing a tiny silent 1-sample WAV via a blob: URL primes the hardware media sink and decoder thread
+    // while complying with strict CSP media-src 'self' blob: (no data: media URI).
+    if (
+      (typeof navigator === 'undefined' || !navigator.userAgent.includes('jsdom')) &&
+      typeof Blob !== 'undefined' &&
+      typeof URL !== 'undefined' &&
+      typeof URL.createObjectURL === 'function'
+    ) {
+      let objectUrl: string | null = null;
+      let revoked = false;
+      const cleanup = () => {
+        if (revoked || !objectUrl) return;
+        revoked = true;
+        try {
+          if (typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(objectUrl);
+          }
+        } catch {
+          // Ignore revoke errors
+        }
+      };
       try {
-        const silentAudio = new Audio('data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA');
+        const silentBlob = new Blob([SILENT_WAV_BYTES], { type: 'audio/wav' });
+        objectUrl = URL.createObjectURL(silentBlob);
+        const silentAudio = new Audio(objectUrl);
         silentAudio.volume = 0.01;
+        silentAudio.addEventListener?.('ended', cleanup, { once: true });
+        silentAudio.addEventListener?.('error', cleanup, { once: true });
         const playPromise = silentAudio.play();
         if (playPromise !== undefined) {
-          playPromise.catch(() => {});
+          playPromise.catch(() => {
+            cleanup();
+          });
         }
       } catch {
+        cleanup();
         // Ignore autoplay restrictions
       }
     }

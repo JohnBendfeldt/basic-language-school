@@ -16,6 +16,7 @@ const chain = (result: Result) => {
   const c: Record<string, unknown> = {};
   for (const m of ['select', 'eq', 'gte', 'order', 'limit']) c[m] = vi.fn(() => c);
   c.upsert = vi.fn(() => c);
+  c.update = vi.fn(() => c);
   c.insert = vi.fn(() => c);
   c.single = vi.fn(() => Promise.resolve(result));
   c.maybeSingle = vi.fn(() => Promise.resolve(result));
@@ -217,11 +218,18 @@ describe('ProgressService active language', () => {
     expect(ProgressService.getActiveLanguage()).toBe('ja');
   });
 
-  it('also saves the choice to the signed-in profile', async () => {
-    const { from, chains } = signedIn({ profiles: { data: null } });
+  it('also saves the choice to the signed-in profile via update with insert fallback', async () => {
+    const existing = signedIn({ profiles: { data: [{ id: 'user-1' }] } });
     await ProgressService.setActiveLanguage('ko');
-    expect(from).toHaveBeenCalledWith('profiles');
-    expect(chains.profiles[0].upsert).toHaveBeenCalledWith(expect.objectContaining({ id: 'user-1', active_language: 'ko' }));
+    expect(existing.from).toHaveBeenCalledWith('profiles');
+    expect(existing.chains.profiles[0].update).toHaveBeenCalledWith(expect.objectContaining({ active_language: 'ko' }));
+    expect(existing.chains.profiles[0].eq).toHaveBeenCalledWith('id', 'user-1');
+    expect(existing.chains.profiles).toHaveLength(1);
+
+    const missing = signedIn({ profiles: [{ data: [] }, { data: null }] });
+    await ProgressService.setActiveLanguage('es');
+    expect(missing.chains.profiles[0].update).toHaveBeenCalledWith(expect.objectContaining({ active_language: 'es' }));
+    expect(missing.chains.profiles[1].insert).toHaveBeenCalledWith(expect.objectContaining({ id: 'user-1', active_language: 'es' }));
   });
 
   it('does not touch the profile for guests', async () => {

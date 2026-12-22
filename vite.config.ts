@@ -135,7 +135,8 @@ export default defineConfig({
               !url.searchParams.has('error') &&
               !url.searchParams.has('token') &&
               !url.searchParams.has('access_token') &&
-              !url.searchParams.has('id_token'),
+              !url.searchParams.has('id_token') &&
+              !url.searchParams.has('refresh_token'),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'html-cache',

@@ -13,7 +13,6 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
   const robotsTxt = fs.readFileSync(path.join(ROOT_DIR, 'public/robots.txt'), 'utf-8');
   const sitemapXml = fs.readFileSync(path.join(ROOT_DIR, 'public/sitemap.xml'), 'utf-8');
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'public/manifest.json'), 'utf-8'));
-  const voiceTestHtml = fs.readFileSync(path.join(ROOT_DIR, 'public/voice-test.html'), 'utf-8');
   const netlifyToml = fs.readFileSync(path.join(ROOT_DIR, 'netlify.toml'), 'utf-8');
 
   it('includes complete primary SEO, robots, Open Graph, and Twitter Card meta tags in index.html', () => {
@@ -168,11 +167,11 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
     expect(fs.statSync(emailFooterPath).size).toBeLessThan(30 * 1024);
   });
 
-  it('blocks indexing of internal voice-test.html via robots.txt, meta robots, and X-Robots-Tag', () => {
-    expect(robotsTxt).toContain('Disallow: /voice-test.html');
-    expect(voiceTestHtml).toContain('<meta name="robots" content="noindex, nofollow" />');
-    expect(netlifyToml).toContain('for = "/voice-test.html"');
-    expect(netlifyToml).toContain('X-Robots-Tag = "noindex, nofollow"');
+  it('keeps internal voice-test.html out of public/ and archived under docs/', () => {
+    expect(fs.existsSync(path.join(ROOT_DIR, 'public/voice-test.html'))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT_DIR, 'docs/voice-test.html'))).toBe(true);
+    expect(robotsTxt).not.toContain('/voice-test.html');
+    expect(netlifyToml).not.toContain('for = "/voice-test.html"');
   });
 
   it('provides complete, high-quality SEO metadata and canonical-only sitemap URLs for all 15 languages', () => {

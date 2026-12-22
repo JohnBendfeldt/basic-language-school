@@ -17,7 +17,7 @@ const sanitizeCategory = (category: unknown): string => {
 };
 
 const sanitizeIsoDate = (val: unknown, fallbackIso: string): string => {
-  if (typeof val !== 'string' || !val.trim()) return fallbackIso;
+  if (typeof val !== 'string' || !val.trim() || val.length > 64) return fallbackIso;
   const parsed = Date.parse(val);
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : fallbackIso;
 };
@@ -65,10 +65,7 @@ const getLocalSessions = (lang: string = 'ru'): QuizSession[] => {
       const computedPct = totalQuestions > 0 ? Math.round((score / totalQuestions) * 100) : 0;
       const percentage =
         typeof obj.percentage === 'number' ? clampInt(obj.percentage, 0, 100) : computedPct;
-      const completedAt =
-        typeof obj.completedAt === 'string' && obj.completedAt.trim().length > 0
-          ? obj.completedAt.slice(0, 64)
-          : fallbackNow;
+      const completedAt = sanitizeIsoDate(obj.completedAt, fallbackNow);
 
       safeSessions.push({
         id: typeof obj.id === 'string' && obj.id.length > 0 ? obj.id.slice(0, 100) : `local_${safeSessions.length}`,
@@ -100,10 +97,10 @@ const getLocalWordProgress = (lang: string = 'ru'): Record<string, WordProgress>
   try {
     const safeLang = sanitizeLanguageId(lang);
     const raw = localStorage.getItem(getWordsStorageKey(safeLang));
-    if (!raw) return {};
+    if (!raw) return Object.create(null);
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {};
+      return Object.create(null);
     }
     const safeRecord: Record<string, WordProgress> = Object.create(null);
     const fallbackNow = new Date().toISOString();
@@ -123,16 +120,14 @@ const getLocalWordProgress = (lang: string = 'ru'): Record<string, WordProgress>
         meaningWord: typeof obj.meaningWord === 'string' ? obj.meaningWord.slice(0, 500) : undefined,
         timesCorrect: typeof obj.timesCorrect === 'number' ? clampInt(obj.timesCorrect, 0, 100000) : 0,
         timesIncorrect: typeof obj.timesIncorrect === 'number' ? clampInt(obj.timesIncorrect, 0, 100000) : 0,
-        lastTestedAt: typeof obj.lastTestedAt === 'string' && obj.lastTestedAt.trim().length > 0
-          ? obj.lastTestedAt.slice(0, 64)
-          : fallbackNow,
+        lastTestedAt: sanitizeIsoDate(obj.lastTestedAt, fallbackNow),
         masteryLevel: typeof obj.masteryLevel === 'number' ? clampInt(obj.masteryLevel, 0, MASTERY_THRESHOLD) : 0,
       };
     }
     return safeRecord;
   } catch (err) {
     console.warn(`Failed to parse local word progress for ${lang}:`, err);
-    return {};
+    return Object.create(null);
   }
 };
 
@@ -211,13 +206,25 @@ export class ProgressService {
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (user) {
-          await supabase
+          const updatedAt = new Date().toISOString();
+          const { data: updatedRows, error: updateError } = await supabase
             .from('profiles')
-            .upsert({
-              id: user.id,
+            .update({
               active_language: langId,
-              updated_at: new Date().toISOString()
-            });
+              updated_at: updatedAt,
+            })
+            .eq('id', user.id)
+            .select('id');
+
+          if (!updateError && (!Array.isArray(updatedRows) || updatedRows.length === 0)) {
+            await supabase
+              .from('profiles')
+              .insert({
+                id: user.id,
+                active_language: langId,
+                updated_at: updatedAt,
+              });
+          }
         }
       } catch (err) {
         // Table may not exist yet in user's Supabase instance
