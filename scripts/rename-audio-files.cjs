@@ -84,7 +84,12 @@ function renameFiles() {
         continue;
       }
       
-      const oldPath = path.join(SOURCE_DIR, audioFiles[i]);
+      const safeSourceName = path.basename(audioFiles[i]);
+      const resolvedSourceDir = path.resolve(SOURCE_DIR);
+      const oldPath = path.resolve(resolvedSourceDir, safeSourceName);
+      if (!oldPath.startsWith(resolvedSourceDir + path.sep)) {
+        throw new Error(`Unsafe source audio path: ${oldPath}`);
+      }
       
       // Format the new filename: lowercase, strip path separators/traversal, replace spaces with underscores
       const number = numbers[i];

@@ -165,10 +165,62 @@ describe('supabaseClient - configured', () => {
     window.location.hash = '#id_token=google.jwt.token';
     await mod.consumeGoogleIdTokenFromHash();
 
+    // Missing expectedState in sessionStorage while nonce exists must strictly fail closed
+    await mod.signInWithGoogle();
+    sessionStorage.removeItem(mod.GOOGLE_STATE_STORAGE_KEY);
+    window.location.hash = '#id_token=google.jwt.token&state=injected-state';
+    await mod.consumeGoogleIdTokenFromHash();
+
     expect(auth.signInWithIdToken).not.toHaveBeenCalled();
     expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
     expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
-    expect(replaceStateSpy).toHaveBeenCalledTimes(3);
+    expect(replaceStateSpy).toHaveBeenCalledTimes(4);
+    replaceStateSpy.mockRestore();
+  });
+
+  it('scrubs OAuth #error= and bare #state= callbacks, clears nonce/state on signOut, and catches signInWithIdToken throws', async () => {
+    const { mod, auth } = await loadModule(env);
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(mod.isSafeHttpsUrl('https://user:pass@auth.basiclanguage.school')).toBe(false);
+    expect(mod.isSafeHttpsUrl('https://auth.basiclanguage.school/\tfoo')).toBe(false);
+    expect(mod.isSafeHttpsUrl('https://auth.basiclanguage.school/\x7ffoo')).toBe(false);
+
+    await mod.signInWithGoogle();
+    window.location.hash = '#error=access_denied&state=some-state';
+    await mod.consumeGoogleIdTokenFromHash();
+
+    expect(auth.signInWithIdToken).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
+    expect(replaceStateSpy).toHaveBeenCalledTimes(1);
+
+    await mod.signInWithGoogle();
+    window.location.hash = '#state=orphaned-state';
+    await mod.consumeGoogleIdTokenFromHash();
+
+    expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
+    expect(replaceStateSpy).toHaveBeenCalledTimes(2);
+
+    // signOutUser also clears any lingering OAuth nonce/state
+    await mod.signInWithGoogle();
+    expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeTruthy();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeTruthy();
+    await mod.signOutUser();
+    expect(sessionStorage.getItem(mod.GOOGLE_NONCE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)).toBeNull();
+
+    // Thrown signInWithIdToken rejection is caught gracefully without unhandled rejection
+    await mod.signInWithGoogle();
+    const state = sessionStorage.getItem(mod.GOOGLE_STATE_STORAGE_KEY)!;
+    auth.signInWithIdToken.mockRejectedValueOnce(new Error('network failure'));
+    window.location.hash = `#id_token=google.jwt.token&state=${encodeURIComponent(state)}`;
+    await expect(mod.consumeGoogleIdTokenFromHash()).resolves.toBeUndefined();
+    expect(warnSpy).toHaveBeenCalled();
+
+    warnSpy.mockRestore();
     replaceStateSpy.mockRestore();
   });
 

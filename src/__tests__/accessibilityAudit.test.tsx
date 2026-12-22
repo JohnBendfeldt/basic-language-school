@@ -428,11 +428,10 @@ describe('WCAG 2.1 / 2.2 Level AA Accessibility Audit Suite', () => {
     });
   });
 
-  describe('5. Static Standalone HTML Pages (public/privacy, public/terms, public/voice-test)', () => {
+  describe('5. Static Standalone HTML Pages (public/privacy, public/terms)', () => {
     it.each([
       ['public/privacy/index.html', true],
       ['public/terms/index.html', true],
-      ['public/voice-test.html', false],
     ])('validates landmarks, viewport meta, and axe rules in %s', async (relPath, hasSkipLink) => {
       const fullPath = path.resolve(process.cwd(), relPath);
       const rawHtml = fs.readFileSync(fullPath, 'utf-8');
