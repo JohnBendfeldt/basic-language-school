@@ -397,7 +397,7 @@ const AppContent: React.FC = () => {
 
   const handleSelectLanguageFromHub = (
     langId: SupportedLanguageId,
-    section: 'alphabet' | 'grammar' | 'phrases' | 'quiz' = 'alphabet',
+    section: 'alphabet' | 'grammar' | 'phrases' | 'words' | 'numbers' | 'time' | 'quiz' = 'alphabet',
     baseLangOverride?: SupportedLanguageId
   ) => {
     pauseAllMedia();
@@ -679,6 +679,60 @@ const AppContent: React.FC = () => {
       />
 
       <footer>
+        {isCourseView ? (
+          <p className="footer-lesson-links" lang={baseLanguage !== 'en' ? 'en' : undefined} dir={baseLanguage !== 'en' ? 'ltr' : undefined}>
+            {(['alphabet', 'grammar', 'phrases', 'words', 'numbers', ...(currentMeta.hasTimeGuide ? ['time'] : []), 'quiz'] as const).map(
+              (sec, idx) => {
+                const isStandaloneSec = Boolean(standaloneSite && standaloneSite.sections.includes(sec));
+                const href = isStandaloneSec && standaloneSite
+                  ? `${standaloneSite.origin}/${sec}`
+                  : `/learn/${currentLanguage}/${sec}`;
+                const label = `${currentMeta.name} ${sec.charAt(0).toUpperCase() + sec.slice(1)}`;
+                return (
+                  <React.Fragment key={sec}>
+                    {idx > 0 && ' · '}
+                    {isStandaloneSec ? (
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="footer-link">
+                        {label}
+                      </a>
+                    ) : (
+                      <a
+                        href={href}
+                        className="footer-link"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          if (sec === 'grammar') {
+                            handleSectionChange('alphabet', 'grammar');
+                          } else if (sec === 'alphabet') {
+                            handleSectionChange('alphabet', 'alphabet');
+                          } else {
+                            handleSectionChange(sec);
+                          }
+                        }}
+                      >
+                        {label}
+                      </a>
+                    )}
+                  </React.Fragment>
+                );
+              }
+            )}
+          </p>
+        ) : (
+          <p className="footer-lesson-links" lang={baseLanguage !== 'en' ? 'en' : undefined} dir={baseLanguage !== 'en' ? 'ltr' : undefined}>
+            <a href="https://basicenglish.school/alphabet" target="_blank" rel="noopener noreferrer" className="footer-link">Basic English</a>
+            {' · '}
+            <a href="https://basicfrench.org/numbers" target="_blank" rel="noopener noreferrer" className="footer-link">Basic French</a>
+            {' · '}
+            <a href="https://basicrussian.org/alphabet" target="_blank" rel="noopener noreferrer" className="footer-link">Basic Russian</a>
+            {' · '}
+            <a href="/learn/pt/grammar" className="footer-link" onClick={(e) => { e.preventDefault(); handleSelectLanguageFromHub('pt', 'grammar'); }}>Portuguese Grammar</a>
+            {' · '}
+            <a href="/learn/hi/numbers" className="footer-link" onClick={(e) => { e.preventDefault(); handleSelectLanguageFromHub('hi', 'numbers'); }}>Hindi Numbers</a>
+            {' · '}
+            <a href="/learn/es/numbers" className="footer-link" onClick={(e) => { e.preventDefault(); handleSelectLanguageFromHub('es', 'numbers'); }}>Spanish Numbers</a>
+          </p>
+        )}
         <p>
           © {new Date().getFullYear()} Basic Language School ·{' '}
           <span

@@ -131,7 +131,7 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
     expect(getRouteCanonicalUrl({ path: '/learn/fr/quiz', langId: 'fr', section: 'quiz' })).toBe('https://basicfrench.org/quiz');
     expect(getRouteCanonicalUrl({ path: '/spanish', langId: 'es', section: 'alphabet', isLanguageEntry: true })).toBe(`${BASE_URL}/learn/es/alphabet`);
 
-    // Hub-exclusive grammar route keeps all BreadcrumbList items on basiclanguage.school
+    // Hub-exclusive grammar route keeps all BreadcrumbList items on basiclanguage.school and includes FAQPage
     const ruGrammarLd = buildRouteJsonLd(baseJsonLd, {
       path: '/learn/ru/grammar',
       langId: 'ru',
@@ -141,8 +141,22 @@ describe('SEO, Structured Data, Sitemap & Asset Integrity Audit', () => {
       description: 'Interactive Russian grammar lessons and flashcards.',
     });
     const ruGrammarBreadcrumb = ruGrammarLd['@graph'].find((n: { '@type': string }) => n['@type'] === 'BreadcrumbList');
+    const ruGrammarFaq = ruGrammarLd['@graph'].find((n: { '@type': string }) => n['@type'] === 'FAQPage');
     expect(ruGrammarBreadcrumb.itemListElement[1].item).toBe(`${BASE_URL}/learn/ru/alphabet`);
     expect(ruGrammarBreadcrumb.itemListElement[2].item).toBe(`${BASE_URL}/learn/ru/grammar`);
+    expect(ruGrammarFaq).toBeDefined();
+    expect(ruGrammarFaq.mainEntity.length).toBeGreaterThanOrEqual(2);
+
+    // Cross-domain canonicalized routes do not duplicate FAQPage on basiclanguage.school
+    const frNumbersLd = buildRouteJsonLd(baseJsonLd, {
+      path: '/learn/fr/numbers',
+      langId: 'fr',
+      langName: 'French',
+      section: 'numbers',
+      title: 'Numbers in French (0–1,000): Free Chart & Audio',
+      description: 'Learn numbers in French from 0 to 1,000 with audio.',
+    });
+    expect(frNumbersLd['@graph'].find((n: { '@type': string }) => n['@type'] === 'FAQPage')).toBeUndefined();
   });
 
   it('never references non-existent public assets in index.html or manifest.json and keeps og-image optimized', () => {

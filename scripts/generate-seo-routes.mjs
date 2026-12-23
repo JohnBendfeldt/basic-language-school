@@ -177,12 +177,73 @@ export function buildRouteJsonLd(baseJsonLd, route) {
         },
       }
     );
+
+    if (isSelfCanonical && ['grammar', 'numbers', 'alphabet', 'time'].includes(route.section)) {
+      const faqItems = buildSectionFaqItems(route.langName, route.section);
+      if (faqItems.length > 0) {
+        graph.push({
+          '@type': 'FAQPage',
+          '@id': `${pageUrl}#faq`,
+          mainEntity: faqItems.map((item) => ({
+            '@type': 'Question',
+            name: item.question,
+            acceptedAnswer: {
+              '@type': 'Answer',
+              text: item.answer,
+            },
+          })),
+        });
+      }
+    }
   }
 
   return {
     ...baseJsonLd,
     '@graph': graph,
   };
+}
+
+function buildSectionFaqItems(langName, section) {
+  switch (section) {
+    case 'grammar':
+      return [
+        {
+          question: `What topics are covered in the free ${langName} grammar guide?`,
+          answer: `This free ${langName} grammar guide covers foundational grammatical gender and agreement, high-frequency verb conjugations, descriptive adjectives, and interactive flashcards with native studio neural audio.`,
+        },
+        {
+          question: `Is this ${langName} grammar lesson suitable for complete beginners?`,
+          answer: `Yes. Every ${langName} grammar rule includes beginner-friendly examples, pronunciation audio, and interactive flashcards so you can practice at your own pace with no account required.`,
+        },
+      ];
+    case 'numbers':
+      return [
+        {
+          question: `How high can I learn to count in ${langName} on this page?`,
+          answer: `You can learn and practice ${langName} numbers from 0 to 1,000, including 1–20, tens up to 100, and hundreds up to 1,000, with pronunciation guides and studio neural audio.`,
+        },
+        {
+          question: `Does the ${langName} numbers chart include audio pronunciation?`,
+          answer: `Yes. Every number card in the ${langName} numbers guide includes click-to-play native studio audio and phonetic transliteration where applicable.`,
+        },
+      ];
+    case 'alphabet':
+      return [
+        {
+          question: `How can beginners learn the ${langName} alphabet quickly?`,
+          answer: `Each letter or character in the ${langName} alphabet guide includes pronunciation notes, example vocabulary, transliteration, and studio neural audio so you can recognize and pronounce every sound.`,
+        },
+      ];
+    case 'time':
+      return [
+        {
+          question: `How do you ask and tell time in ${langName}?`,
+          answer: `This ${langName} time guide teaches how to ask what time it is, say hours, half-hours, quarter-hours, and everyday time expressions with native studio audio pronunciation.`,
+        },
+      ];
+    default:
+      return [];
+  }
 }
 
 export function generateSeoRoutes() {
@@ -211,9 +272,10 @@ export function generateSeoRoutes() {
       navLinks: [
         { href: '/', label: 'Basic Language School Home (15 Languages)' },
         { href: '/learn/es/alphabet', label: 'Learn Spanish' },
-        { href: '/learn/fr/alphabet', label: 'Learn French' },
+        { href: '/learn/es/numbers', label: 'Numbers in Spanish' },
+        { href: '/learn/pt/grammar', label: 'Portuguese Grammar Guide' },
+        { href: '/learn/hi/numbers', label: 'Numbers in Hindi' },
         { href: '/learn/de/alphabet', label: 'Learn German' },
-        { href: '/learn/ru/alphabet', label: 'Learn Russian' },
         { href: '/learn/ja/alphabet', label: 'Learn Japanese' },
         { href: 'https://basicenglish.school/', label: 'Basic English Standalone App' },
         { href: 'https://basicfrench.org/', label: 'Basic French Standalone App' },
@@ -230,10 +292,13 @@ export function generateSeoRoutes() {
     const langSlug = SEO_ROUTING.languageSlugs[langId] || langId;
     const baseNavLinks = [
       { href: '/', label: 'Basic Language School Home (15 Languages)' },
-      ...sections.map((s) => ({
-        href: `/learn/${langId}/${s}`,
-        label: `${langInfo.name} ${s.charAt(0).toUpperCase() + s.slice(1)}`,
-      })),
+      ...sections.map((s) => {
+        const useStandalone = standalone && standalone.sections.includes(s);
+        return {
+          href: useStandalone ? `${standalone.origin}/${s}` : `/learn/${langId}/${s}`,
+          label: `${langInfo.name} ${SECTION_LABELS[s] || s}`,
+        };
+      }),
       ...(standalone
         ? [{ href: `${standalone.origin}/`, label: `Basic ${langInfo.name} Standalone App (${standalone.label})` }]
         : []),
@@ -291,6 +356,17 @@ export function generateSeoRoutes() {
       .map((l) => `          <li><a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a></li>`)
       .join('\n');
 
+    const staticShellHtml = `<main>
+        <h1>${escapeHtml(route.heading)}</h1>
+        <p>${escapeHtml(route.summary)}</p>
+        <p>Free online course by <a href="https://johnbendfeldt.com/" rel="author">John Bendfeldt</a> on <a href="${BASE_URL}/">Basic Language School</a>.</p>
+        <nav aria-label="Course navigation">
+          <ul>
+${navItemsHtml}
+          </ul>
+        </nav>
+      </main>`;
+
     let html = template
       .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapedTitle}</title>`)
       .replace(
@@ -332,6 +408,10 @@ ${navItemsHtml}
         </ul>
       </nav>
     </noscript>`
+      )
+      .replace(
+        /<div\s+id="root"><\/div>/i,
+        () => `<div id="root">${staticShellHtml}</div>`
       );
 
     if (baseJsonLd) {
