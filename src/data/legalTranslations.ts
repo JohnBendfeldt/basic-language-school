@@ -817,7 +817,7 @@ export const PRIVACY_TRANSLATIONS: Record<SupportedLanguageId, LegalContent> = {
       {
         heading: '5. Third-Party Services',
         paragraphs: [
-          'We work with trusted infrastructure providers: Google Identity, Microsoft Entra ID & GitHub OAuth (authentication), Supabase (PostgreSQL database & session management), and Netlify (global CDN web hosting, TLS termination, and HTTP security headers).'
+          'We work with trusted infrastructure providers: Google Identity, Microsoft Entra ID & GitHub OAuth (authentication), Supabase (PostgreSQL database & session management), Netlify (global CDN web hosting, TLS termination, and HTTP security headers), and Cloudflare Web Analytics (cookieless, privacy-first traffic and performance metrics).'
         ]
       },
       {
@@ -879,7 +879,7 @@ export const PRIVACY_TRANSLATIONS: Record<SupportedLanguageId, LegalContent> = {
       {
         heading: '5. Proveedores de Infraestructura',
         paragraphs: [
-          'Colaboramos con proveedores confiables: Google Identity y Microsoft Entra ID (autenticación), Supabase (base de datos) y Netlify (alojamiento).'
+          'Colaboramos con proveedores confiables: Google Identity y Microsoft Entra ID (autenticación), Supabase (base de datos), Netlify (alojamiento) y Cloudflare Web Analytics (métricas agregadas sin cookies).'
         ]
       },
       {
@@ -940,7 +940,7 @@ export const PRIVACY_TRANSLATIONS: Record<SupportedLanguageId, LegalContent> = {
       {
         heading: '5. Services tiers',
         paragraphs: [
-          'Google Identity, Microsoft Entra ID, Supabase et Netlify.'
+          'Google Identity, Microsoft Entra ID, Supabase, Netlify et Cloudflare Web Analytics (mesures agrégées sans cookies).'
         ]
       },
       {
@@ -1002,7 +1002,7 @@ export const PRIVACY_TRANSLATIONS: Record<SupportedLanguageId, LegalContent> = {
       {
         heading: '5. Сторонние сервисы',
         paragraphs: [
-          'Google Identity и Microsoft Entra ID (авторизация), Supabase (база данных), Netlify (хостинг).'
+          'Google Identity и Microsoft Entra ID (авторизация), Supabase (база данных), Netlify (хостинг), Cloudflare Web Analytics (агрегированная статистика без cookie).'
         ]
       },
       {
@@ -1063,7 +1063,7 @@ export const PRIVACY_TRANSLATIONS: Record<SupportedLanguageId, LegalContent> = {
       {
         heading: '5. Serviços de Terceiros',
         paragraphs: [
-          'Google, Microsoft, Supabase e Netlify.'
+          'Google, Microsoft, Supabase, Netlify e Cloudflare Web Analytics (métricas agregadas sem cookies).'
         ]
       },
       {
@@ -1124,7 +1124,7 @@ export const PRIVACY_TRANSLATIONS: Record<SupportedLanguageId, LegalContent> = {
       {
         heading: '5. Drittanbieter-Dienste',
         paragraphs: [
-          'Google Identity, Microsoft Entra ID, Supabase und Netlify.'
+          'Google Identity, Microsoft Entra ID, Supabase, Netlify und Cloudflare Web Analytics (cookielose, datenschutzfreundliche Metriken).'
         ]
       },
       {
@@ -1185,7 +1185,7 @@ export const PRIVACY_TRANSLATIONS: Record<SupportedLanguageId, LegalContent> = {
       {
         heading: '5. Layanan Pihak Ketiga',
         paragraphs: [
-          'Google Identity, Microsoft Entra ID, Supabase, dan Netlify.'
+          'Google Identity, Microsoft Entra ID, Supabase, Netlify, dan Cloudflare Web Analytics (metrik agregat tanpa cookie).'
         ]
       },
       {
@@ -1246,7 +1246,7 @@ export const PRIVACY_TRANSLATIONS: Record<SupportedLanguageId, LegalContent> = {
       {
         heading: '5. Üçüncü Taraf Hizmetleri',
         paragraphs: [
-          'Google Identity, Microsoft Entra ID, Supabase ve Netlify.'
+          'Google Identity, Microsoft Entra ID, Supabase, Netlify ve Cloudflare Web Analytics (çerezsiz, gizlilik odaklı trafik ölçümleri).'
         ]
       },
       {
