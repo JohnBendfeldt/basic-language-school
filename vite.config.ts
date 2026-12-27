@@ -10,6 +10,38 @@ const SUPPORTED_PACK_LANGS = new Set([
   'en', 'es', 'fr', 'de', 'pt', 'ru', 'id', 'tr', 'zh', 'ja', 'ko', 'hi', 'ar', 'bn', 'ur',
 ]);
 
+const CLOUDFLARE_BEACON_URL = 'https://static.cloudflareinsights.com/beacon.min.js';
+const CLOUDFLARE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+
+function sanitizeCloudflareAnalyticsToken(raw: string | undefined): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  return CLOUDFLARE_TOKEN_PATTERN.test(trimmed) ? trimmed : '';
+}
+
+function cloudflareWebAnalyticsPlugin(): Plugin {
+  let token = '';
+  return {
+    name: 'cloudflare-web-analytics',
+    apply: 'build',
+    configResolved(config) {
+      token = sanitizeCloudflareAnalyticsToken(
+        config.env?.VITE_CF_WEB_ANALYTICS_TOKEN ?? process.env.VITE_CF_WEB_ANALYTICS_TOKEN
+      );
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        if (!token || html.includes(CLOUDFLARE_BEACON_URL)) {
+          return html;
+        }
+        const tag = `<script type="module" src="${CLOUDFLARE_BEACON_URL}" data-cf-beacon='{"token":"${token}"}'></script>`;
+        return html.replace(/<\/body>/i, () => `    ${tag}\n  </body>`);
+      },
+    },
+  };
+}
+
 const offlinePackDevPlugin = (): Plugin => ({
   name: 'offline-pack-dev-middleware',
   configureServer(server) {
@@ -105,6 +137,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    cloudflareWebAnalyticsPlugin(),
     offlinePackDevPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -196,6 +229,7 @@ export default defineConfig({
     env: {
       VITE_SUPABASE_URL: '',
       VITE_SUPABASE_ANON_KEY: '',
+      VITE_CF_WEB_ANALYTICS_TOKEN: '',
     },
   },
 });
